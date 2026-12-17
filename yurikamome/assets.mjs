@@ -35,8 +35,10 @@ flat('concrete', [176, 174, 168], 0.18, 8);
 flat('white', [222, 224, 224], 0.05, 4);
 flat('black', [34, 35, 38], 0.1, 8);
 flat('steel', [176, 180, 184], 0.08, 4);
+flat('soft_steel', [176, 180, 184], 0.08, 4);
 flat('dark', [84, 86, 92], 0.08, 4);
 flat('bronze', [86, 82, 74], 0.08, 4);
+flat('navy', [39, 48, 95], 0.03, 4);
 flat('pink', [214, 170, 198], 0.04, 4);
 flat('teal', [128, 190, 186], 0.04, 4);
 flat('ring', [166, 168, 170], 0.05, 4, (x, y) => (y % 32 < 8 ? 0.6 : 1));
@@ -122,5 +124,10 @@ footsteps('concrete', 'tile', 'metal', 'grass', 'wood');
 // the bird call that marks stairs for people who can't see them
 const chirp = (t) => (t < 0 || t > 0.13 ? 0 : sin(3300 - 5200 * t, t) * Math.sin(Math.PI * t / 0.13));
 wav('birds', 6, (t) => 0.1 * (chirp(t - 0.4) + chirp(t - 0.62) + chirp(t - 3.3) + chirp(t - 3.52) + chirp(t - 3.74)));
-wav('chime', 1.6, (t) => 0.2 * (bell(784, t, 0.5) + bell(659, t - 0.35, 0.6)));
+// the train: rubber tyres on concrete and an electric motor; then its chimes
+loop('train', 4, 0.12, (n, t) => 0.34 * n * (0.85 + 0.15 * sin(2, t)) + 0.05 * sin(110, t) + 0.03 * sin(330, t) * (0.8 + 0.2 * sin(0.5, t)) + 0.012 * sin(880, t));
+const notes = (list, d) => (t) => 0.16 * list.reduce((s, [f, at]) => s + bell(f, t - at, d), 0);
+wav('doors', 1.5, notes([[988, 0], [784, 0.3], [988, 0.6], [784, 0.9]], 0.18));
+wav('next', 2.2, notes([[523, 0], [659, 0.22], [784, 0.44], [1047, 0.66]], 0.5));
+wav('arrive', 2.6, notes([[659, 0], [523, 0.35], [587, 0.7], [784, 1.05]], 0.45));
 write();

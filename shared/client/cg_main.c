@@ -86,10 +86,14 @@ static void Init( void ) {
 	cg.sndDoor = trap_S_RegisterSound( "sound/door.wav", qfalse );
 
 	Walk_Init();
+	Train_Init();
+	CG_InitTrains();
 	numAmbience = 0;
 	Game_Init( map );
 	while ( Spawn_Read( &e ) ) {
 		Walk_Entity( &e );
+		Train_Entity( &e );
+		CG_TrainEntity( &e );
 		if ( Spawn_Is( &e, "worldspawn" ) ) LoadSteps( Spawn_String( &e, "steps", "" ) );
 		Game_Entity( &e );
 		if ( !Spawn_Is( &e, "ambient" ) || numAmbience == MAX_AMBIENCE ) continue;
@@ -162,6 +166,7 @@ static void SetupView( refdef_t *rd, int dt ) {
 	cg.viewZ += ( z-cg.viewZ )*( dt > 80 ? 1 : dt/80.0f );
 	cg.eye[2] = cg.viewZ;
 	VectorCopy( cg.ps.viewangles, cg.angles );
+	CG_RideView( cg.eye, cg.angles );
 
 	trap_GetUserCmd( trap_GetCurrentCmdNumber(), &cmd );
 	cg.clicked = ( cmd.buttons & BUTTON_ATTACK ) && !cg.attackHeld;
@@ -281,6 +286,7 @@ static void DrawFrame( int time ) {
 	trap_S_ClearLoopingSounds( qfalse );
 	AddDoors();
 	AddAmbience();
+	CG_AddTrains( rd.vieworg );
 	Game_Scene( &rd );
 	trap_R_RenderScene( &rd );
 	trap_S_Respatialize( cg.ps.clientNum, rd.vieworg, rd.viewaxis, 0 );

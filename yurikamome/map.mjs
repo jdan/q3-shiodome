@@ -1,7 +1,7 @@
 // Shiodome Station (U02) and its surroundings, in metres.
 // +y runs along the platform towards Shimbashi (north-east), +x is to the right of that, z = 0 is the street.
 //
-// The walkway north to Shimbashi Station (U01) is here too, as far as that station's ticket gates.
+// The walkway north to Shimbashi Station (U01) is here too, and that station, and the trains between the two.
 //
 // From OpenStreetMap (osm.json): tracks, platform size, decks, stairs to the street, roads, building outlines and heights.
 // From photos: what is where inside, and what it looks like. From published figures: the train's size and door spacing.
@@ -10,10 +10,10 @@ import { readFileSync } from 'fs';
 import { createMap } from '../shared/tools/mapkit.mjs';
 const osm = JSON.parse(readFileSync(new URL('osm.json', import.meta.url)));
 const T = (n) => `shio/${n}`;
-const { blob, prism, box, column, beam, outline, edges, ribbon, sign, decal, tree, entity, vec, conveyor, lift, light, start, sky, text, rand } = createMap({
+const { blob, prism, box, column, beam, outline, edges, ribbon, sign, decal, tree, entity, vec, part, conveyor, lift, light, start, sky, text, rand } = createMap({
   unit: 32, repeat: Object.fromEntries(Object.entries({
     floor: 2.4, floor_dark: 2.4, hall: 2.4, hall_dark: 2.4, paving: 2.4, deck: 2.4, wall: 1.2, shell: 2.4, shell_yellow: 2.4, slats: 1.6, slats_hall: 1.6, louvre: 1.2,
-    dots: 0.6, bars: 0.6, bars_x: 0.6, hall_white: 2.4, timber: 1.2, copper: 2, copper_roof: 2, fir: 3, column: 2, concrete: 4, white: 4, black: 2, steel: 2, dark: 2, bronze: 2, pink: 2, teal: 2, ring: 0.6, counter: 1, door: 2, girder: 4, roof: 3,
+    dots: 0.6, bars: 0.6, bars_x: 0.6, hall_white: 2.4, timber: 1.2, copper: 2, copper_roof: 2, fir: 3, column: 2, concrete: 4, white: 4, black: 2, steel: 2, dark: 2, bronze: 2, pink: 2, teal: 2, navy: 2, ring: 0.6, counter: 1, door: 2, girder: 4, roof: 3,
     track: 4, path: 4, asphalt: 5, line: 3, grass: 3, trunk: 2, leafgreen: 3, leafgold: 3, train: 2, train_blue: 2, train_floor: 1, seat: 0.5, car: 2, taxi: 2, glass: 2, glass_tint: 2, glass_reed: 0.5, steps: 0.4,
     far_grid: 19, far_fins: 12, far_curtain: 16, far_dark: 16, far_bands: 16, far_stone: 14, far_brick: 14, far_tan: 14, far_check: 22, far_teal: 16, far_slate: 16, far_panel: 16,
   }).map(([k, v]) => [T(k), v])),
@@ -113,28 +113,44 @@ for (const s of [-1, 1]) {
 }
 
 // ============ platform doors ============
-// Platform 1 (x > 0) has a train in, so its doors are open; platform 2's are shut.
-for (const s of [-1, 1]) {
-  const x = s * 2.75, t = 0.04, open = s > 0, Z = PLAT;
-  for (const y of DOORS) {
-    for (const k of [-1, 1]) {                                     // two leaves, 0.8 m each
-      const a = y + k * (open ? 0.8 : 0), b = a + k * 0.8, X = open ? x + s * 0.06 : x, lo = Math.min(a, b), hi = Math.max(a, b);
-      box(X - t, lo + 0.07, Z + 0.15, X + t, hi - 0.07, Z + 2.1, T('glass'));
-      for (const e of [[lo, lo + 0.07], [hi - 0.07, hi]]) box(X - t, e[0], Z, X + t, e[1], Z + 2.2, T('teal'));
-      box(X - t, lo + 0.07, Z, X + t, hi - 0.07, Z + 0.15, T('teal'));
-      box(X - t, lo + 0.07, Z + 2.1, X + t, hi - 0.07, Z + 2.2, T('teal'));
+// Along a track: `o` is the middle of where the train stops, `fwd` points towards Shimbashi, the platform is on side `s` (1 right),
+// and `a`..`b` is how far along it the glass runs. With a `stop` (see shared/common/train.h) the doors work; without, they stay shut.
+// Distances from the middle of the track match the train: its side at 1.25 m, the platform's edge at 1.3, the doors at 1.35.
+const CAR = 9, TRAIN_DOORS = [-2.25, 2.25];
+function platformDoors({ o, fwd, s, z, a, b, stop, header, frame, band, reeds }) {
+  const right = [fwd[1], -fwd[0]], at = (x, y) => [o[0] + right[0] * x + fwd[0] * y, o[1] + right[1] * x + fwd[1] * y];
+  const bar = (x0, y0, z0, x1, y1, z1, tex) => {
+    const [l, r] = [Math.min(x0, x1), Math.max(x0, x1)], [n, f] = [Math.min(y0, y1), Math.max(y0, y1)], ring = (Z) => [at(l, n), at(r, n), at(r, f), at(l, f)].map((c) => [...c, Z]);
+    prism(ring(z0), ring(z1), tex);
+  };
+  const x = s * 1.35, leaf = s * 1.28, t = 0.02, angle = Math.atan2(right[1] * s, right[0] * s) * 180 / Math.PI;
+  const leaves = (k) => { for (const y of DOORS) {                // two to a doorway, 0.8 m each
+    const [lo, hi] = k < 0 ? [y - 0.8, y] : [y, y + 0.8];
+    bar(leaf - t / 2, lo + 0.07, z + 0.15, leaf + t / 2, hi - 0.07, z + 2.1, T('glass'));
+    for (const e of [[lo, lo + 0.07], [hi - 0.07, hi]]) bar(leaf - t, e[0], z, leaf + t, e[1], z + 2.2, T(frame));
+    bar(leaf - t, lo + 0.07, z, leaf + t, hi - 0.07, z + 0.15, T(frame));
+    bar(leaf - t, lo + 0.07, z + 2.1, leaf + t, hi - 0.07, z + 2.2, T(frame));
+  } };
+  for (const k of [-1, 1]) if (stop === undefined) leaves(k); else part({ classname: 'platform_door', stop, move: vec([fwd[0] * k * 0.8, fwd[1] * k * 0.8, 0]) }, () => leaves(k));
+  if (stop !== undefined) {
+    part({ classname: 'func_gate', name: `stop${stop}` }, () => { for (const y of DOORS) bar(x - 0.06, y - 0.8, z, x + 0.06, y + 0.8, z + 2.3, 'common/clip'); });
+    for (const y of DOORS) {                                      // the train's doorway is narrower, and there has to be a floor to it
+      bar(s * 0.7, y - 0.8, z - 0.2, s * 1.3, y + 0.8, z, 'common/clip');
+      for (const k of [-1, 1]) bar(s * 0.9, y + k * 0.55, z, s * 1.28, y + k * 0.95, z + 2.3, 'common/clip');
     }
-    sign(T(s > 0 ? 'lit_header1' : 'lit_header2'), x, y, Z + 2.52, s > 0 ? 180 : 0, 4.5, 0.6, { depth: 0.26, side: T('shell_yellow') });
-  }
+  } else for (const y of DOORS) bar(x - 0.06, y - 0.8, z, x + 0.06, y + 0.8, z + 2.3, 'common/clip');
+  for (const y of DOORS) sign(T(header), ...at(x, y), z + 2.52, angle, 4.5, 0.6, { depth: 0.26, side: T(band) });
+  for (const [p, q] of [[a, DOORS[0] - 2.25], [DOORS[11] + 2.25, b]]) if (q - p > 0.1) bar(x - 0.13, p, z + 2.22, x + 0.13, q, z + 2.82, T(band));
   for (let i = 0; i <= DOORS.length; i++) {                        // fixed glass between them
-    const a = i ? DOORS[i - 1] + 0.8 : -27, b = i < DOORS.length ? DOORS[i] - 0.8 : 27, mid = (a + b) / 2;
-    box(x - 0.05, a, Z, x + 0.05, b, Z + 0.14, T('dark'));
-    for (const y of b - a > 2 ? [a + 0.05, mid, b - 0.05] : [a + 0.05, b - 0.05]) box(x - 0.05, y - 0.05, Z + 0.14, x + 0.05, y + 0.05, Z + 2.22, T('steel'));
-    box(x - 0.01, a + 0.1, Z + 0.14, x + 0.01, b - 0.1, Z + 0.8, T('glass_tint'));
-    box(x - 0.01, a + 0.1, Z + 0.8, x + 0.01, b - 0.1, Z + 1.3, [T('glass'), T('glass'), T('glass_reed')]);
-    box(x - 0.01, a + 0.1, Z + 1.3, x + 0.01, b - 0.1, Z + 2.22, T('glass'));
+    const from = i ? DOORS[i - 1] + 0.8 : a, to = i < DOORS.length ? DOORS[i] - 0.8 : b, n = Math.max(1, Math.round((to - from) / 1.45));
+    bar(x - 0.05, from, z, x + 0.05, to, z + 0.14, T('dark'));
+    for (let k = 0; k <= n; k++) { const y = from + 0.05 + (to - from - 0.1) * k / n; bar(x - 0.05, y - 0.05, z + 0.14, x + 0.05, y + 0.05, z + 2.22, T('steel')); }
+    for (const [lo, hi, tex] of [[0.14, 0.8, T('glass_tint')], [0.8, 1.3, T('glass')], [1.3, 2.22, T('glass')]]) bar(x - 0.01, from + 0.1, z + lo, x + 0.01, to - 0.1, z + hi, tex);
+    if (reeds && from > a && to < b) sign(T('glass_reed'), ...at(x - s * 0.02, (from + to) / 2), z + 1.05, angle, to - from - 0.2, 0.5, { depth: 0.01 });
   }
+  return { at, bar, angle };
 }
+for (const s of [-1, 1]) platformDoors({ o: [s * TRACK, 0], fwd: [0, 1], s: -s, z: PLAT, a: -27, b: 27, stop: s < 0 ? 0 : 2, header: s > 0 ? 'lit_header1' : 'lit_header2', frame: 'teal', band: 'shell_yellow', reeds: true });
 for (const s of [-1, 1]) {                                        // glazed ends
   const y = s * 27;
   box(-2.75, y - 0.05, PLAT, 2.75, y + 0.05, PLAT + 0.15, T('dark'));
@@ -395,64 +411,6 @@ for (const y of [-21, -7, 7, 21, 35, 44]) for (const s of [-1, 1]) {   // piers
   }
 }
 
-// ============ train at platform 1 ============
-// 7300-series size: six 8.5 m bodies on a 9 m pitch, 2.5 m wide, two 1.1 m doors a side.
-for (let car = 0; car < 6; car++) {
-  const cy = -22.5 + car * 9, y0 = cy - 4.25, y1 = cy + 4.25, xa = TRACK - 1.25, xb = TRACK + 1.25, z = PLAT, t = 0.08, roofZ = RUN + 3.34;
-  box(xa, y0, z - 0.25, xb, y1, z, T('train_blue'), T('train_floor'));
-  box(xa + 0.25, y0 + 0.3, RUN + 0.2, xb - 0.25, y1 - 0.3, z - 0.25, T('black'));
-  for (const wy of [cy - 2.9, cy + 2.9]) for (const s of [-1, 1]) box(TRACK + s * 0.6, wy - 0.45, RUN, TRACK + s * 0.9, wy + 0.45, RUN + 0.9, T('black'));
-  const ring = (d) => [[xa + d, y0, 0], [xb - d, y0, 0], [xb - d, y1, 0], [xa + d, y1, 0]], lift3 = (r, h) => r.map(([a, b]) => [a, b, h]);
-  prism(lift3(ring(0), z + 2.05), lift3(ring(0.22), roofZ), T('train'));
-  box(TRACK - 0.12, y0 + 0.2, z + 2.02, TRACK + 0.12, y1 - 0.2, z + 2.05, T('glow_lamp'));
-  light(TRACK, cy - 2, z + 1.9, 4.5, [0.5, 0.5, 0.48]);
-  light(TRACK, cy + 2, z + 1.9, 4.5, [0.5, 0.5, 0.48]);
-  for (const s of [-1, 1]) {
-    const [p, q] = s < 0 ? [xa, xa + t] : [xb - t, xb], mid = (p + q) / 2, doors = [cy - 2.25, cy + 2.25];
-    let y = y0;
-    for (const d of [...doors, null]) {
-      const e = d === null ? y1 : d - 0.55;
-      box(p, y, z, q, e, z + 0.72, T('train'));
-      box(p - 0.004, y, z + 0.42, q + 0.004, e, z + 0.6, T('train_blue'));
-      box(p, y, z + 1.78, q, e, z + 2.05, T('train'));
-      box(mid - 0.01, y + 0.1, z + 0.72, mid + 0.01, e - 0.1, z + 1.78, T('glass_tint'));
-      for (const v of [y, e - 0.1]) box(p, v, z + 0.72, q, v + 0.1, z + 1.78, T('train'));
-      if (d === null) break;
-      box(p, d - 0.55, z + 1.9, q, d + 0.55, z + 2.05, T('train'));
-      if (s > 0) {                                                // far side: shut
-        box(p, d - 0.55, z, q, d + 0.55, z + 0.5, T('train'));
-        box(mid - 0.01, d - 0.5, z + 0.5, mid + 0.01, d + 0.5, z + 1.85, T('glass_tint'));
-        for (const v of [d - 0.55, d - 0.04, d + 0.47]) box(p, v, z + 0.5, q, v + 0.08, z + 1.9, T('train'));
-      }
-      y = d + 0.55;
-    }
-    // seats along the sides, and poles
-    const X0 = s < 0 ? xa + t : xb - t;
-    for (const [a, b] of [[y0 + 0.5, doors[0] - 0.7], [doors[0] + 0.7, doors[1] - 0.7], [doors[1] + 0.7, y1 - 0.5]]) if (b - a > 0.5) {
-      box(X0, a, z + 0.28, X0 - s * 0.45, b, z + 0.44, T('seat'));
-      box(X0, a, z + 0.44, X0 - s * 0.08, b, z + 0.72, T('seat'));
-    }
-    for (const d of doors) for (const k of [-0.7, 0.7]) column(X0 - s * 0.42, d + k, z, z + 2.05, 0.018, 0.018, 6, T('steel'));
-  }
-  // ends: a nose at each end of the train, gangways between cars
-  for (const s of [-1, 1]) {
-    const e = s < 0 ? y0 : y1, nose = (s < 0 && car === 0) || (s > 0 && car === 5);
-    if (nose) {
-      const r = (d, w) => { const q = [[TRACK - w, e, 0], [TRACK + w, e, 0], [TRACK + w - 0.12, e + s * d, 0], [TRACK - w + 0.12, e + s * d, 0]]; return s > 0 ? q : q.reverse(); };
-      prism(lift3(r(0.3, 1.25), z - 0.4), lift3(r(0.12, 1.22), z + 2), T('train'));
-      sign(T('s_front'), TRACK, e + s * 0.32, z + 0.78, s * 90, 2.25, 2.4, { depth: 0.06, side: T('black') });
-    } else {
-      for (const k of [-1, 1]) box(TRACK + k * 0.5, e - s * 0.06, z, TRACK + k * 1.25, e, z + 2.05, T('train'));
-      box(TRACK - 0.5, e - s * 0.06, z + 1.95, TRACK + 0.5, e, z + 2.05, T('train'));
-      if (s > 0) {
-        box(TRACK - 0.7, e, z - 0.1, TRACK + 0.7, e + 0.5, z, T('dark'));
-        box(TRACK - 0.7, e, z + 1.95, TRACK + 0.7, e + 0.5, z + 2.05, T('dark'));
-        for (const k of [-1, 1]) box(TRACK + k * 0.5, e, z, TRACK + k * 0.7, e + 0.5, z + 1.95, T('dark'));
-      }
-    }
-  }
-}
-
 // ============ viaduct beyond the station ============
 // Shimbashi's platform is a floor higher than Shiodome's, and the walkway passes under the track: it climbs on the way there.
 const CLIMB = 3.1, climb = (y) => CLIMB * Math.max(0, Math.min(1, (y - 50) / 130)), RUN2 = RUN + CLIMB;
@@ -469,9 +427,21 @@ const joined = (line) => {                                       // carry on alo
   return line;
 };
 const mainLines = osm.tracks.map((t) => t.line).filter((l) => l.length > 20).map((l) => joined(l[0][1] > l[l.length - 1][1] ? [...l].reverse() : l));
-const spans = mainLines.map((line) => {
-  const i = line.findIndex((p, k) => Math.abs(p[0]) < 12 && p[1] <= 0 && line[k + 1][1] > 0), from = line.findIndex((p) => p[1] > -300);
-  return [[...line.slice(from, i + 1).filter((p) => p[1] < -28), [along(line, -27), -27]], [[along(line, END), END], ...line.slice(i + 1).filter((p) => p[1] > END + 1)]];
+// The map's lines have corners where the real track curves: round them off
+function smooth(line) {
+  for (let pass = 0; pass < 2; pass++) line = line.flatMap((p, i) => {
+    const a = line[i - 1], b = line[i + 1];
+    if (!a || !b) return [p];
+    const u = [a, b].map((q) => [q[0] - p[0], q[1] - p[1], Math.hypot(q[0] - p[0], q[1] - p[1])]);
+    if (Math.abs(u[0][0] * u[1][1] - u[0][1] * u[1][0]) / u[0][2] / u[1][2] < 0.012) return [p];
+    return u.map(([x, y, L]) => { const k = Math.min(L * 0.3, 4) / L; return [p[0] + x * k, p[1] + y * k]; });
+  });
+  return line;
+}
+const CROSS = [[-70.8, 220], [-102.4, 211.6]];                    // where trains leaving Shimbashi change to the other track
+const spans = mainLines.map((line, k) => {
+  const i = line.findIndex((p, k) => Math.abs(p[0]) < 12 && p[1] <= 0 && line[k + 1][1] > 0), from = line.findIndex((p) => p[1] > -300), x = k ? TRACK : -TRACK;
+  return [smooth([...line.slice(from, i + 1).filter((p) => p[1] < -30), [x, -27]]), smooth([[x, END], ...line.slice(i + 1).filter((p) => p[1] > END + 3)])];
 });
 // a ribbon that climbs with the track
 function rising(line, left, right, z0, z1, tex, capTex) {
@@ -485,13 +455,25 @@ function rising(line, left, right, z0, z1, tex, capTex) {
     for (const ks of Math.abs(h[i] - h[i + 1]) < 1e-6 ? [[0, 1, 2, 3]] : [[0, 1, 2], [0, 2, 3]]) prism(ks.map((k) => lo[k]), ks.map((k) => hi[k]), tex, capTex);
   }
 }
-for (const line of spans.flat()) {
+const gapFor = { 0: [-106, -86], 1: [-87, -67] };                 // no walls where the crossover comes through, on the inner side
+for (const [k, pair] of spans.entries()) for (const line of pair) {
   rising(line, 1.75, -1.75, RUN - 0.5, RUN - 0.08, T('girder'), T('track'));
   for (const [a, b] of [[1.75, 1.55], [-1.55, -1.75]]) rising(line, a, b, RUN - 2.1, RUN - 0.5, T('girder'));
-  for (const [a, b] of [[1.95, 1.75], [-1.75, -1.95]]) rising(line, a, b, RUN - 1, RUN + 1, T('girder'));
+  const [g1, g0] = gapFor[k], inner = k ? 1 : -1, open = line.some((p) => p[0] < g1) && line.some((p) => p[0] > g0);
+  const cutAt = (x) => { const i = line.findIndex((p) => p[0] < x && p[1] > 195), [p, q] = [line[i - 1], line[i]], u = (x - p[0]) / (q[0] - p[0]); return [i, [x, p[1] + (q[1] - p[1]) * u]]; };
+  const pieces = open ? [[...line.slice(0, cutAt(g0)[0]), cutAt(g0)[1]], [cutAt(g1)[1], ...line.slice(cutAt(g1)[0])]] : [line];
+  for (const s of [-1, 1]) for (const l of s === inner ? pieces : [line]) {
+    const [a, b] = s > 0 ? [1.95, 1.75] : [-1.75, -1.95];
+    rising(l, a, b, RUN - 1, RUN + 1, T('girder'));
+    rising(l, s * 1.42 + 0.04, s * 1.42 - 0.04, RUN + 0.25, RUN + 0.4, T('steel'));
+  }
   for (const d of [-0.75, 0.75]) rising(line, d + 0.28, d - 0.28, RUN - 0.08, RUN, T('path'));
   rising(line, 0.12, -0.12, RUN - 0.08, RUN + 0.04, T('white'));
-  for (const d of [-1.42, 1.42]) rising(line, d + 0.04, d - 0.04, RUN + 0.25, RUN + 0.4, T('steel'));
+}
+{
+  const [p, q] = CROSS, at = (u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
+  ribbon([at(0.05), at(0.95)], 1.75, -1.75, RUN2 - 0.5, RUN2 - 0.09, T('girder'), T('track'));
+  for (const d of [-0.75, 0.75]) ribbon([at(0.02), at(0.98)], d + 0.28, d - 0.28, RUN2 - 0.09, RUN2 - 0.01, T('path'));
 }
 const alongX = (line, x) => { const y = along(line.map(([a, b]) => [b, a]), x); return y; };
 for (const [k, lo, hi] of [[0, -112, -30], [1, 50, 182]]) {
@@ -703,24 +685,38 @@ post('lit_to_shiodome_u', -100, 204.3, 180);
 post('lit_to_shiodome_r', 28.7, 207.5, 180);
 post('lit_to_shiodome_r', 27.6, 42.9, 90);
 
-// ============ Shimbashi Station (U01), as far as the ticket gates ============
-// Platforms, tracks and decks from OpenStreetMap; the hall under them is estimated from photos.
+// ============ Shimbashi Station (U01) ============
+// Platforms, tracks, decks, and where each way up starts, turns and arrives, are from OpenStreetMap. Photos say what the platform looks
+// like. Estimated: the hall and its gates, every height, and what is stairs and what is an escalator.
+const SHIMBASHI = { plat: PLAT + CLIMB, x: -190 };                // platform height, and the middle of a standing train
 {
   const runs = deckRuns.filter((d) => d.line.some((p) => p[0] < -240)).map((d) => d.line).sort((a, b) => a[0][1] - b[0][1]), south = (x) => alongX(runs[0], x), north = (x) => alongX(runs[1], x);
-  const top = RUN2 - 2.15, E = -150, W = -238, FRONT = -178, BACK = -192;
+  const top = RUN2 - 2.15, E = -150, W = -238, FRONT = -178, BACK = -233.5, P = SHIMBASHI.plat, MID = DECK + 24 * 7.9 / 49;
   const quad = (xa, xb, lo, hi, z0, z1, tex, cap) => { const r = [[xb, lo(xb)], [xa, lo(xa)], [xa, hi(xa)], [xb, hi(xb)]]; prism(r.map((p) => [...p, z0]), r.map((p) => [...p, z1]), tex, cap); };
   const edgeS = (x) => south(x) - 2.5, edgeN = (x) => north(x) + 2.5, inS = (x) => south(x) + 2.35, inN = (x) => north(x) - 2.35;
   box(-177.95, FORECOURT[1], DECK - 0.7, FORECOURT[2], FORECOURT[3], DECK, T('white'), T('deck'));
-  quad(E, W, edgeS, edgeN, top - 0.2, top, T('wall'));                                    // ceiling over the forecourt, hall and decks
+  // the same, with holes: [x0, y0, x1, y1]
+  const holed = (xa, xb, lo, hi, z0, z1, holes, tex, cap) => {
+    const xs = [...new Set([xa, xb, ...holes.flatMap((h) => [h[0], h[2]])])].sort((p, q) => q - p);
+    for (let i = 0; i + 1 < xs.length; i++) {
+      let from = lo;
+      for (const h of holes.filter((h) => h[0] < xs[i] && h[2] > xs[i + 1]).sort((p, q) => p[1] - q[1])) { quad(xs[i], xs[i + 1], from, () => h[1], z0, z1, tex, cap); from = () => h[3]; }
+      quad(xs[i], xs[i + 1], from, hi, z0, z1, tex, cap);
+    }
+  };
+  const STEPS_UP = [-211.1, 207.3, -201.25, 212.25], ESCS = [-232, 207.3, -221.4, 211.9];      // shafts through the hall's ceiling
+  const STEPS_TOP = [-211, 207.3, -204.5, 209.7], ESC_TOP = [-227.3, 210.3, -221.4, 211.75];     // openings in the platform
+  holed(E, W, edgeS, edgeN, top - 0.2, top, [STEPS_UP, ESCS], T('wall'));                  // ceiling over the forecourt, hall and decks
   for (const x of [-153, -167]) for (const y of [205.6, 217.6]) box(x - 0.5, y - 0.5, 0, x + 0.5, y + 0.5, top - 0.2, T('wall'));
   for (let x = E - 3; x > W; x -= 14) for (const y of [edgeS(x) + 0.45, edgeN(x) - 0.45]) box(x - 0.3, y - 0.3, 0, x + 0.3, y + 0.3, top - 0.2, T('wall'));
   for (let x = E - 4; x > FRONT; x -= 6) for (const y of [203.5, 211.5, 219.5]) {
     column(x, y, top - 0.24, top - 0.2, 0.3, 0.3, 12, T('glow_lamp'));
     if (y === 211.5) light(x, y, top - 0.8, 10, [0.42, 0.41, 0.38]);
   }
-  // the hall: glass front, gates, and a wall behind them where this version ends
+  // the hall: glass front, gates, and the ways up behind them
   quad(FRONT, BACK, inS, inN, DECK - 0.7, DECK, T('white'), T('hall_white'));
   quad(BACK, W, inS, inN, DECK - 0.7, top - 0.2, T('shell'));
+  quad(BACK + 0.05, BACK, (x) => inS(x) + 0.2, (x) => inN(x) - 0.2, DECK, top - 0.2, T('wall'));
   for (const f of [inS, (x) => inN(x) - 0.2]) quad(FRONT, BACK, f, (x) => f(x) + 0.2, DECK, top - 0.2, T('wall'));
   const lo = inS(FRONT), hi = inN(FRONT), door = [209.3, 213.7];
   for (const [a, b] of [[lo, door[0]], [door[1], hi]]) {
@@ -741,26 +737,165 @@ post('lit_to_shiodome_r', 27.6, 42.9, 90);
     sign(T(i === 7 ? 's_no' : ic ? 's_ic' : 's_go'), gx + 0.91, y, DECK + 0.62, 0, 0.18, 0.18, { depth: 0.02 });
   }
   for (const [a, b] of [[inS(gx) + 0.2, 207.6], [215.4, inN(gx) - 0.2]]) { box(gx - 0.02, a, DECK + 0.1, gx + 0.02, b, DECK + 1.1, T('glass_tint')); beam([gx, a, DECK + 1.1], [gx, b, DECK + 1.1], 0.04, T('steel'), 6); }
-  box(gx - 0.1, 207.7, DECK, gx + 0.1, 215.4, DECK + 0.01, 'common/none');
-  for (let i = 0; i < 7; i++) box(gx - 0.05, 207.91 + i * 1.06, DECK + 0.45, gx - 0.01, 208.75 + i * 1.06, DECK + 0.85, T('gate_pink'));        // flaps, shut
   box(gx - 0.3, inS(gx) + 0.2, DECK + 2.55, gx + 0.3, inN(gx) - 0.2, DECK + 2.75, T('glow_blue'));
   box(gx - 0.3, inS(gx) + 0.2, DECK + 2.75, gx + 0.3, inN(gx) - 0.2, top - 0.2, T('wall'));
-  sign(T('lit_soon'), BACK + 0.05, 211.5, DECK + 1.7, 0, 3.6, 1.8, { side: T('steel') });
-  for (const y of [205.6, 217]) sign(T(`lit_poster${y < 210 ? 1 : 3}`), BACK + 0.05, y, DECK + 1.6, 0, 1.1, 1.55);
-  for (const x of [-181, -189]) for (const y of [207, 211.5, 216]) { box(x - 0.12, y - 0.6, top - 0.23, x + 0.12, y + 0.6, top - 0.2, T('glow_lamp')); light(x, y, top - 0.6, 7.5, [0.5, 0.49, 0.46]); }
+  const lampAt = (x, y, r = 8.5) => { box(x - 0.12, y - 0.6, top - 0.23, x + 0.12, y + 0.6, top - 0.2, T('glow_lamp')); light(x, y, top - 0.6, r, [0.62, 0.61, 0.57]); };
+  for (const x of [-181, -189, -196]) for (const y of [207, 211.5, 216]) lampAt(x, y);
+  for (const x of [-203, -211, -219, -227]) for (const y of [204.4, 215]) lampAt(x, y);
+  for (const y of [207.5, 211.5]) lampAt(-215.5, y);
+  // stairs: up towards the gates, a turn, and back up to the platform. 49 risers in all
+  const rise = 7.9 / 49, stepBox = (x, x2, y0, y1, z0, z1) => box(x, y0, z0, x2, y1, z1, T('hall_white'));
+  for (let i = 0; i < 24; i++) stepBox(-211 + i * 0.3, -210.7 + i * 0.3, 209.9, 212.1, DECK, DECK + (i + 1) * rise);
+  box(-203.8, 207.45, DECK, -201.4, 212.1, MID, T('wall'), T('hall_white'));
+  box(-211, 207.45, DECK, -203.8, 209.65, MID - 0.4, T('wall'));
+  for (let i = 0; i < 24; i++) stepBox(-203.8 - i * 0.3, -204.1 - i * 0.3, 207.45, 209.65, MID - 0.4, MID + (i + 1) * rise);
+  const walls = ([x0, y0, x1, y1], z0, z1, open, t = 0.15) => {   // round a shaft, leaving out the sides named
+    if (!open.includes('s')) box(x0, y0, z0, x1, y0 + t, z1, T('wall'));
+    if (!open.includes('n')) box(x0, y1 - t, z0, x1, y1, z1, T('wall'));
+    if (!open.includes('w')) box(x0, y0 + t, z0, x0 + 0.1, y1 - t, z1, T('wall'));
+    if (!open.includes('e')) box(x1 - t, y0 + t, z0, x1, y1 - t, z1, T('wall'));
+  };
+  const under = RUN2 + 0.6, slopeX = (xa, za, xb, zb, y0, y1, d0, d1, tex) => {              // upright, following a slope along x
+    if (xa > xb) [xa, za, xb, zb] = [xb, zb, xa, za];
+    const ring = (d) => [[xa, y0, za + d], [xb, y0, zb + d], [xb, y1, zb + d], [xa, y1, za + d]];
+    prism(ring(d0), ring(d1), tex);
+  };
+  walls(STEPS_UP, DECK, top - 0.2, 'w'); walls(STEPS_UP, top - 0.2, under, '');
+  box(-211, 209.68, DECK, -203.8, 209.87, MID, T('wall'));
+  slopeX(-211, P, -203.8, MID, 209.68, 209.87, -4.1, 1, T('wall'));
+  for (const [y, xa, za, xb, zb] of [[212.02, -211, DECK, -203.8, MID], [209.97, -211, DECK, -203.8, MID], [207.53, -203.8, MID, -211, P], [209.58, -203.8, MID, -211, P]]) beam([xa, y, za + 0.9], [xb, y, zb + 0.9], 0.03, T('soft_steel'), 6);    // not solid, or its end catches anyone close to the wall
+  box(-212.1, 209.9, DECK, -211.5, 212.1, DECK + 0.012, T('dots'));
+  box(-212.1, 207.45, P, -211.5, 209.65, P + 0.012, T('dots'));
+  // escalators, up only: away from the gates, a turn, and back
+  const RUNS = (P - MID) / Math.tan(Math.PI / 6), FOOT = -221.5, TURN = FOOT - RUNS;
+  const escalator = (y, xa, za, xb, zb) => {
+    const d = Math.sign(xb - xa);
+    slopeX(xa, za, xb, zb, y - 0.5, y + 0.5, -0.4, 0, T('steps'));
+    for (const c of [y - 0.65, y + 0.65]) {
+      slopeX(xa, za, xb, zb, c - 0.15, c + 0.15, -0.4, 0.22, T('steel'));
+      slopeX(xa, za, xb, zb, c - 0.015, c + 0.015, 0.2, 0.9, T('glass'));
+      const r = [[xa - d * 0.9, za], [xa, za], [xb, zb], [xb + d * 0.9, zb]].map(([x, z]) => [x, c, z + 0.95]);
+      for (let i = 0; i < 3; i++) beam(r[i], r[i + 1], 0.05, T('black'), 6);
+      for (const [x, e, z] of [[xa, -d, za], [xb, d, zb]]) box(x, c - 0.015, z, x + e * 0.9, c + 0.015, z + 0.9, T('glass'));
+    }
+    for (const [x, e, z] of [[xa, -d, za], [xb, d, zb]]) box(x, y - 0.5, z, x + e * 1.1, y + 0.5, z + 0.012, T('steel'));
+    conveyor([Math.min(xa - d * 0.2, xb + d * 0.3), y - 0.5, za], [Math.max(xa - d * 0.2, xb + d * 0.3), y + 0.5, zb + 3], [d * 0.52, 0, 0.3]);
+  };
+  escalator(208.25, FOOT, DECK, TURN, MID);
+  escalator(211, TURN, MID, FOOT, P);
+  {                                                               // unseen: steers anyone close to the wall past the end of the handrail
+    const wedge = [[TURN - 1.7, 211.76], [TURN - 0.85, 211.48], [TURN - 0.85, 211.76]], at = (z) => wedge.map((p) => [...p, z]);
+    prism(at(MID), at(MID + 2.2), 'common/clip');
+  }
+  box(-231.9, 207.45, DECK, TURN, 211.75, MID, T('wall'), T('hall_white'));
+  box(TURN, 209.1, DECK, -221.4, 210.2, under, T('wall'));
+  box(TURN, 210.2, DECK, -221.5, 211.75, MID - 0.4, T('wall'));
+  slopeX(TURN, MID, FOOT, P, 210.2, 211.75, -0.75, -0.4, T('wall'));
+  walls(ESCS, DECK, top - 0.2, 'e'); walls(ESCS, top - 0.2, under, '');
+  box(-221.5, 210.2, DECK, -221.4, 211.75, top - 0.2, T('wall'));
+  // lift, in at one side and out at the other
+  {
+    const x0 = -217.6, x1 = -215.7, y0 = 209.7, y1 = 211.3, t = 0.1, c = (y0 + y1) / 2, xm = (x0 + x1) / 2;
+    for (const [f, door, d, h] of [[DECK, x1, 1, top - 0.2], [P, x0, -1, P + 2.75]]) {
+      const back = door === x1 ? x0 : x1;
+      for (const [p, q] of [[y0 - t, y0], [y1, y1 + t]]) box(x0 - t, p, f, x1 + t, q, h, T('steel'));
+      box(back, y0, f, back - d * t, y1, h, T('steel'));
+      for (const [p, q] of [[y0, c - 0.45], [c + 0.45, y1]]) box(door, p, f, door + d * t, q, h, T('door'));
+      box(door, c - 0.45, f + 2.1, door + d * t, c + 0.45, h, T('door'));
+      sign(T('s_lift'), door + d * 0.14, c, f + 2.35, d > 0 ? 0 : 180, 1.1, 0.34);
+      box(x0, y0, f + 2.4, x1, y1, f + 2.45, T('steel'));
+      box(xm - 0.4, c - 0.4, f + 2.37, xm + 0.4, c + 0.4, f + 2.4, T('glow_lamp'));
+      light(xm, c, f + 2.1, 4, [0.6, 0.58, 0.52]);
+      lift([x0 + (d < 0 ? 0.7 : 0), y0, f], [x1 - (d > 0 ? 0.7 : 0), y1, f + 2], [0, 0, f === DECK ? P - DECK : DECK - P]);
+    }
+    box(x0 - t, y0 - t, P + 2.75, x1 + t, y1 + t, P + 2.85, T('steel'));
+  }
+  // what you see on coming through the gates
+  sign(T('s_led_s2'), -201.2, 208.8, DECK + 2.3, 0, 2, 0.56, { side: T('black') });
+  sign(T('s_led_s1'), -201.2, 211, DECK + 2.3, 0, 2, 0.56, { side: T('black') });
+  sign(T('s_line_s'), -201.2, 209.75, DECK + 1.35, 0, 3.4, 1.1, { side: T('steel') });
+  for (const [x, y] of [[-213.2, 211], [-220.2, 208.25]]) {
+    sign(T(x > -215 ? 's_platform' : 's_escalator'), x, y, DECK + 2.6, x > -215 ? 180 : 0, 2.1, 0.33, { depth: 0.1, side: T('black') });
+    for (const d of [-0.8, 0.8]) beam([x, y + d, DECK + 2.75], [x, y + d, top - 0.2], 0.025, T('black'));
+  }
+  sign(T('s_exit'), -196, 211.5, DECK + 2.6, 180, 1.5, 0.38, { depth: 0.1, side: T('black'), both: true });
+  for (const d of [-0.5, 0.5]) beam([-196, 211.5 + d, DECK + 2.75], [-196, 211.5 + d, top - 0.2], 0.025, T('black'));
+  for (const [i, x] of [-194, -199, -205, -224].entries()) { sign(T(`lit_poster${i % 3 + 1}`), x, inS(x) + 0.28, DECK + 1.6, 90, 1.1, 1.55); sign(T(`lit_poster${(i + 1) % 3 + 1}`), x, inN(x) - 0.28, DECK + 1.6, 270, 1.1, 1.55); }
+  sign(T('s_map'), BACK + 0.09, 214.5, DECK + 1.6, 0, 2.2, 1.7, { side: T('steel') });
+  const guide = [[-189, 211.5], [-199, 211.5], [-199, 214.6], [-213.6, 214.6], [-213.6, 211], [-219.8, 208.25]];
+  for (let i = 0; i + 1 < guide.length; i++) { const [a, b] = [guide[i], guide[i + 1]]; ribbon([a, b], 0.15, -0.15, DECK, DECK + 0.016, T(Math.abs(b[0] - a[0]) > 1 ? 'bars_x' : 'bars')); box(b[0] - 0.3, b[1] - 0.3, DECK, b[0] + 0.3, b[1] + 0.3, DECK + 0.02, T('dots')); }
   // platform floor above, between the tracks, under an arched roof
-  quad(E - 2, W, (x) => nearTrack(x)[0] + 1.5, (x) => nearTrack(x)[1] - 1.5, RUN2 + 0.6, PLAT + CLIMB, T('wall'), T('floor'));
+  holed(E - 2, W, (x) => nearTrack(x)[0] + 1.3, (x) => nearTrack(x)[1] - 1.3, under, P, [STEPS_TOP, ESC_TOP], T('wall'), T('hall_white'));
+  // platform doors. Trains use platform 2, the near track; nothing runs from platform 1 yet
+  const stopAt = (k) => { const line = far[k], y = alongX(line, SHIMBASHI.x), i = line.findIndex((p, j) => p[0] >= SHIMBASHI.x && line[j + 1][0] < SHIMBASHI.x), v = [line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]], L = Math.hypot(...v); return { o: [SHIMBASHI.x, y], fwd: [v[0] / L, v[1] / L] }; };
+  const look = { z: P, a: -35, b: 45, frame: 'steel', band: 'navy' };
+  const sides = [platformDoors({ ...stopAt(0), s: 1, stop: 1, header: 'lit_header_s2', ...look }), platformDoors({ ...stopAt(1), s: -1, header: 'lit_header_s1', ...look })];
+  for (const [k, s] of [[0, 1], [1, -1]]) {
+    const { at, bar, angle } = sides[k];
+    for (const y of DOORS) { bar(s * 1.42, y - 0.8, P, s * 1.95, y + 0.8, P + 0.012, T('dots')); bar(s * 1.42, y - 1.6, P, s * 2.6, y - 1.45, P + 0.008, T('dark')); bar(s * 1.42, y + 1.45, P, s * 2.6, y + 1.6, P + 0.008, T('dark')); }
+    bar(s * 2.75, -34, P, s * 3.05, 44, P + 0.014, T('bars_x'));
+    bar(s * 3.5, -34, P, s * 4.1, 44, P + 0.006, T('floor_dark'));
+    for (let y = -31.5; y < 45; y += 9) {                         // steel posts between the doors, carrying dark ribs over the platform
+      if (y > 44) continue;
+      bar(s * 1.5, y - 0.22, P, s * 1.94, y + 0.22, P + 3.05, T('steel'));
+      sign(T('s_stop'), ...at(s * 1.97, y), P + 2.1, angle, 0.3, 0.3, { depth: 0.03 });
+    }
+  }
+  for (const [x, dir] of [[-155, 1], [-235, -1]]) {               // glazed ends
+    const a = nearTrack(x)[0] + 1.4, b = nearTrack(x)[1] - 1.4, n = 7;
+    box(x - 0.05, a, P, x + 0.05, b, P + 0.15, T('dark'));
+    box(x - 0.01, a, P + 0.15, x + 0.01, b, P + 2.25, T('glass'));
+    box(x - 0.12, a, P + 2.22, x + 0.12, b, P + 2.6, T('steel'));
+    for (let i = 0; i <= n; i++) { const y = a + (b - a) * i / n; box(x - 0.05, y - 0.05, P, x + 0.05, y + 0.05, P + 2.25, T('steel')); }
+    for (const y of [207, 215]) sign(T('s_board_s'), x - dir * 0.16, y, P + 1.5, dir > 0 ? 180 : 0, 1.8, 1.1, { side: T('steel') });
+  }
+  // rails round the openings, and a canopy with the way out on it
+  for (const [[x0, y0, x1, y1], open] of [[STEPS_TOP, x => x < -208], [ESC_TOP, x => x > -224]]) {
+    glassRail(x0, y0, x1, y0, P); glassRail(x0, y1, x1, y1, P);
+    const shut = open(x0) ? x1 : x0;
+    glassRail(shut, y0, shut, y1, P);
+  }
+  {
+    const cx = -207.5, cy = 208.5, N2 = 20, ring = (a, b, z) => Array.from({ length: N2 }, (_, i) => [cx + a * Math.cos(i / N2 * 2 * Math.PI), cy + b * Math.sin(i / N2 * 2 * Math.PI), z]);
+    prism(ring(4.2, 1.75, P + 2.75), ring(4.4, 1.95, P + 2.95), T('white'), T('steel'));
+    for (const x of [-210.6, -204.4]) for (const y of [207.1, 209.9]) column(x, y, P, P + 2.76, 0.07, 0.07, 8, T('steel'));
+    sign(T('s_exit'), -211.2, cy, P + 2.5, 180, 1.5, 0.38, { depth: 0.1, side: T('black'), both: true });
+  }
+  // black frames with boards in them, benches, and hanging displays, down the middle
+  for (const x of [-162, -172, -183, -194]) {
+    for (const s of [-0.95, 0.95]) box(x + s - 0.05, 211.35, P, x + s + 0.05, 211.45, P + 2.35, T('black'));
+    box(x - 1, 211.35, P + 2.35, x + 1, 211.45, P + 2.45, T('black'));
+    sign(T('s_board_s'), x, 211.4, P + 2.02, 90, 1.1, 0.64, { depth: 0.06, side: T('black'), both: true });
+    for (const [pic, d] of [['s_line_s', -0.45], ['s_map', 0.45]]) sign(T(pic), x + d, 211.4, P + 1.2, 90, 0.85, 0.85, { depth: 0.06, side: T('black'), both: true });
+    for (const y of [210.3, 212.5]) { box(x + 1.6, y - 0.24, P + 0.38, x + 4, y + 0.24, P + 0.44, T('steel')); for (const d of [1.8, 3.8]) box(x + d - 0.04, y - 0.2, P, x + d + 0.04, y + 0.2, P + 0.38, T('dark')); }
+  }
+  const high = (y) => RUN2 + 3.6 + 2.6 * Math.sin(Math.PI * (y - edgeS(SHIMBASHI.x) + 1) / (edgeN(SHIMBASHI.x) - edgeS(SHIMBASHI.x) + 2));
+  for (const x of [-167, -188, -219]) for (const [y, pic] of [[207, 's_led_s2'], [215.2, 's_led_s1']]) {
+    box(x - 0.05, y - 1, P + 2.85, x + 0.05, y + 1, P + 2.93, T('black'));
+    for (const d of [-0.8, 0.8]) beam([x, y + d, P + 2.9], [x, y + d, high(y) + 0.1], 0.02, T('black'));
+    for (const a of [0, 180]) { sign(T(pic), x, y + 0.2, P + 2.6, a, 1.4, 0.42, { depth: 0.1, side: T('black') }); sign(T('s_clock'), x, y - 0.8, P + 2.6, a, 0.42, 0.42, { depth: 0.1, side: T('black') }); }
+  }
+  for (let x = -158; x > -236; x -= 9) for (const y of [207.2, 215]) { column(x, y, high(y) - 0.12, high(y) + 0.1, 0.14, 0.14, 10, T('glow_lamp')); light(x, y, high(y) - 0.4, 8.5, [0.42, 0.4, 0.36]); }
   for (const [f, k] of [[edgeS, 1], [edgeN, -1]]) {
     const [a, b] = k > 0 ? [f, (x) => f(x) + 0.2] : [(x) => f(x) - 0.2, f];
     quad(E, W, a, b, top, RUN2 + 1.4, T('shell'));
     quad(E, W, (x) => a(x) + 0.08, (x) => b(x) - 0.08, RUN2 + 1.4, RUN2 + 3.6, T('glass_tint'));
     for (let x = E; x >= W; x -= 4) box(x - 0.08, f(x) - 0.12, RUN2 + 1.4, x + 0.08, f(x) + 0.12, RUN2 + 3.7, T('steel'));
   }
-  const arch = (u) => RUN2 + 3.6 + 2.6 * Math.sin(Math.PI * u), N = 10, at = (x, u) => edgeS(x) - 1 + (edgeN(x) - edgeS(x) + 2) * u;
-  for (let i = 0; i < N; i++) {
-    const u = i / N, v = (i + 1) / N, r = (z) => [[W, at(W, u), arch(u) + z], [E + 2.5, at(E + 2.5, u), arch(u) + z], [E + 2.5, at(E + 2.5, v), arch(v) + z], [W, at(W, v), arch(v) + z]];
-    prism([r(0)[0], r(0)[1], r(0)[2]], [r(0.25)[0], r(0.25)[1], r(0.25)[2]], T('white'), T('roof'));
-    prism([r(0)[0], r(0)[2], r(0)[3]], [r(0.25)[0], r(0.25)[2], r(0.25)[3]], T('white'), T('roof'));
+  const arch = (u) => RUN2 + 3.6 + 2.6 * Math.sin(Math.PI * u), at = (x, u) => edgeS(x) - 1 + (edgeN(x) - edgeS(x) + 2) * u;
+  const us = [0, 0.1, 0.2, 0.3, 0.4, 0.46, 0.54, 0.6, 0.7, 0.8, 0.9, 1];
+  for (let i = 0; i + 1 < us.length; i++) {
+    const u = us[i], v = us[i + 1], ridge = u === 0.46;
+    const sheet = (xa, xb, lo, hi, under, over) => {              // from xa down to xb; two triangles, as the edges aren't parallel
+      const r = (z) => [[xb, at(xb, u), arch(u) + z], [xa, at(xa, u), arch(u) + z], [xa, at(xa, v), arch(v) + z], [xb, at(xb, v), arch(v) + z]], a = r(lo), b = r(hi);
+      for (const k of [[0, 1, 2], [0, 2, 3]]) prism(k.map((j) => a[j]), k.map((j) => b[j]), under, over);
+    };
+    for (const [xa, xb] of ridge ? [[E + 2.5, -158], [-234, W]] : [[E + 2.5, W]]) sheet(xa, xb, 0, 0.25, T('white'), T('roof'));
+    if (ridge) {
+      sheet(-158, -234, 0.2, 0.23, T('glass'), T('glass'));
+      for (let x = -158; x > -233.9; x -= 2) sheet(x, x - 0.12, -0.05, 0.3, T('white'), T('white'));
+    }
+    for (let x = -158.5; x > W; x -= 4.5) sheet(x + 0.11, x - 0.11, -0.2, 0, T('dark'), T('dark'));
     const g = [[E + 2.5, at(E, u)], [E + 2.6, at(E, u)], [E + 2.6, at(E, v)], [E + 2.5, at(E, v)]], za = [arch(u), arch(u), arch(v), arch(v)];
     prism(g.map((p, j) => [...p, za[j] - 0.9]), g.map((p, j) => [...p, za[j] + 0.25]), T('white'));
   }
@@ -909,8 +1044,110 @@ for (const b of osm.buildings) {
   }
 }
 
+// ============ trains ============
+// 7300-series size: six 8.5 m bodies on a 9 m pitch, 2.5 m wide, two 1.1 m doors a side. How they move: shared/common/train.h.
+// Every piece is measured from the middle of its car's floor, and lit at a workbench up in the sky.
+{
+  const BENCH = [-300, -60, 280], TRAINS = 3, W = 1.25, t = 0.08, D = TRAIN_DOORS, HALF = 4.25, roofZ = RUN + 3.34 - PLAT;
+  const B = (i) => [BENCH[0], BENCH[1] + i * 16, BENCH[2]];
+  let bench = 0;
+  const piece = (props, per, build, where = B(bench++)) => part({ classname: 'train_part', origin: vec(where), copies: per, ...props }, () => build(
+    (x0, y0, z0, x1, y1, z1, ...tex) => box(where[0] + x0, where[1] + y0, where[2] + z0, where[0] + x1, where[1] + y1, where[2] + z1, ...tex), where));
+  const body = (back, front) => (b, [X, Y, Z]) => {               // back, front: whether the train ends there
+    const ring = (d, z) => [[X - W + d, Y - HALF, Z + z], [X + W - d, Y - HALF, Z + z], [X + W - d, Y + HALF, Z + z], [X - W + d, Y + HALF, Z + z]];
+    b(-W, -HALF, -0.25, W, HALF, 0, T('train_blue'), T('train_floor'));
+    b(-1, -3.95, RUN + 0.2 - PLAT, 1, 3.95, -0.25, T('black'));
+    for (const y of [-2.9, 2.9]) for (const s of [-1, 1]) b(s * 0.6, y - 0.45, RUN - PLAT, s * 0.9, y + 0.45, RUN + 0.9 - PLAT, T('black'));
+    prism(ring(0, 2.05), ring(0.22, roofZ), T('train'));
+    b(-0.12, -HALF + 0.2, 2.02, 0.12, HALF - 0.2, 2.05, T('glow_lamp'));
+    for (const y of [-2.6, 0, 2.6]) light(X, Y + y, Z + 1.9, 4.5, [0.42, 0.42, 0.4]);
+    for (const s of [-1, 1]) {
+      const p = s * (W - t), q = s * W, mid = s * (W - t / 2), X0 = s * (W - t);
+      for (const [y, e] of [[-HALF, D[0] - 0.55], [D[0] + 0.55, D[1] - 0.55], [D[1] + 0.55, HALF]]) {
+        b(p, y, 0, q, e, 0.72, T('train'));
+        b(p + s * 0.02, y, 0.42, q + s * 0.004, e, 0.6, T('train_blue'));
+        b(p, y, 1.78, q, e, 2.05, T('train'));
+        b(mid - 0.01, y + 0.1, 0.72, mid + 0.01, e - 0.1, 1.78, T('glass'));
+        for (const v of [y, e - 0.1]) b(p, v, 0.72, q, v + 0.1, 1.78, T('train'));
+        { b(X0, y + 0.45, 0.28, X0 - s * 0.45, e - 0.15 - (e === HALF ? 0.3 : 0), 0.44, T('seat')); b(X0, y + 0.45, 0.44, X0 - s * 0.08, e - 0.15 - (e === HALF ? 0.3 : 0), 0.72, T('seat')); }
+      }
+      for (const d of D) {
+        b(p, d - 0.55, 1.9, q, d + 0.55, 2.05, T('train'));
+        for (const k of [-0.75, 0.75]) beam([X + X0 - s * 0.42, Y + d + k, Z], [X + X0 - s * 0.42, Y + d + k, Z + 2.05], 0.018, T('steel'), 6);
+      }
+      beam([X + s * 0.62, Y - HALF + 0.3, Z + 1.85], [X + s * 0.62, Y + HALF - 0.3, Z + 1.85], 0.015, T('steel'));
+    }
+    for (const [s, nose] of [[-1, back], [1, front]]) {
+      const e = s * HALF, w = s > 0 ? 0.7 : 0.66, z = s > 0 ? 0 : -0.01;
+      if (nose) {                                                 // the front seat: these trains have no driver
+        b(-W, e, -0.4, W, e + s * 0.3, 0.68, T('train'));
+        b(-W + 0.06, e, 1.8, W - 0.06, e + s * 0.22, 2.1, T('train'));
+        for (const k of [-1, 1]) b(k * (W - 0.1), e, 0.68, k * (W - 0.02), e + s * 0.24, 1.8, T('train'));
+        b(-W + 0.1, e + s * 0.2, 0.68, W - 0.1, e + s * 0.22, 1.8, T('glass'));
+        sign(T('s_nose'), X, Y + e + s * 0.32, Z + 0.14, s * 90, 2.25, 1.08, { depth: 0.04, side: T('black') });
+        b(-0.85, e - s * 0.75, 0.28, 0.85, e - s * 0.3, 0.44, T('seat'));
+        continue;
+      }
+      for (const k of [-1, 1]) b(k * 0.5, e - s * 0.06, 0, k * W, e, 2.05, T('train'));
+      b(-0.5, e - s * 0.06, 1.95, 0.5, e, 2.05, T('train'));
+      // half of the way through to the next car; the two halves overlap, so they can turn
+      b(-w, e, z - 0.1, w, e + s * 0.42, z, T('dark'));
+      b(-w, e, 1.95 + z, w, e + s * 0.42, 2.05 + z, T('dark'));
+      for (const k of [-1, 1]) b(k * (w - 0.18), e, z, k * w, e + s * 0.42, 1.95 + z, T('dark'));
+    }
+  };
+  piece({ cars: 1 }, TRAINS, body(true, false));
+  piece({ cars: 30 }, TRAINS * 4, body(false, false));
+  piece({ cars: 32 }, TRAINS, body(false, true));
+  const doorBench = B(bench++);
+  for (const s of [-1, 1]) for (const k of [-1, 1]) piece({ side: s, slide: k * 0.5 * 32 }, TRAINS * 6, (b) => {
+    for (const d of D) {
+      const x = s * (W - t / 2), [lo, hi] = k < 0 ? [d - 0.55, d] : [d, d + 0.55];
+      b(x - 0.02, lo, 0, x + 0.02, hi, 0.5, T('train'));
+      b(x - 0.02, lo, 1.82, x + 0.02, hi, 1.9, T('train'));
+      for (const v of [lo, hi - 0.06]) b(x - 0.02, v, 0.5, x + 0.02, v + 0.06, 1.82, T('train'));
+      b(x - 0.008, lo + 0.06, 0.5, x + 0.008, hi - 0.06, 1.82, T('glass'));
+    }
+  }, doorBench);
+  for (const [route, name] of [[0, 'shimbashi'], [1, 'toyosu']]) for (const [cars, s] of [[1, -1], [32, 1]])
+    piece({ route, cars }, TRAINS, (b, [X, Y, Z]) => sign(T(`s_to_${name}`), X, Y + s * (HALF + 0.24), Z + 1.95, s * 90, 1.7, 0.24, { depth: 0.03, side: T('black') }));
+  // over each way through to the next car, but not over the windows at the two ends
+  for (const [next, name] of [[1, 'shimbashi'], [2, 'shiodome'], [-1, 'end']]) for (const [cars, s] of [[62, -1], [31, 1]])
+    piece({ next, cars }, 5, (b, [X, Y, Z]) => sign(T(`s_in_${name}`), X, Y + s * (HALF - 0.1), Z + 1.9, s * -90, 1.2, 0.2, { depth: 0.03, side: T('black') }));
+
+  // the still copy people really stand in (the "yard"): only its collision
+  const [X, Y, Z] = [-300, -200, 280], clip = (x0, y0, z0, x1, y1, z1) => box(X + x0, Y + y0, Z + z0, X + x1, Y + y1, Z + z1, 'train/clip'), L = 3 * CAR;
+  clip(-2.2, -L - 1, -0.3, 2.2, L + 1, 0);
+  for (const s of [-1, 1]) {
+    let y = -L - 1;
+    for (const d of [...DOORS, L + 1.55]) { clip(s * (W - t), y, 0, s * 2.2, d - 0.55, 2.5); y = d + 0.55; }
+    for (const d of DOORS) {
+      const c = Math.floor((d + L) / CAR) * CAR - L + CAR / 2, outer = d < c ? [c - HALF + 0.45, d - 0.7] : [d + 0.7, c + HALF - 0.45];
+      clip(s * (W - t - 0.45), outer[0], 0, s * (W - t), outer[1], 1.2);
+      if (d < c) clip(s * (W - t - 0.45), d + 1, 0, s * (W - t), d + 4.5 - 0.7, 1.2);
+    }
+    for (let c = 1; c < 6; c++) clip(s * 0.64, c * CAR - L - 0.31, 0, s * (W - t), c * CAR - L + 0.31, 2.5);           // a bit wider than it looks, so nobody catches on it
+    clip(-W, s * (L - 0.25), 0, W, s * (L + 1), 2.5);
+    clip(-0.85, s * (L - 1), 0, 0.85, s * (L - 0.55), 1.2);
+    part({ classname: 'func_gate', name: s > 0 ? 'right' : 'left' }, () => { for (const d of DOORS) clip(s * (W - t), d - 0.55, 0, s * W, d + 0.55, 2.3); });
+  }
+
+  // the line, floor by floor: out on the near track, back over the crossover and down the other one
+  const back = spans[1][1], leave = back.findIndex((p) => p[0] < CROSS[0][0] + 5), end = spans[0][1], join = end.findIndex((p) => p[0] < CROSS[1][0] - 5);
+  const lines = [[...spans[0][0], ...end], [...spans[1][0], ...back.slice(0, leave - 2), ...smooth([...back.slice(leave - 2, leave), ...CROSS, ...end.slice(join, join + 2)]), ...end.slice(join + 2)]];
+  const routes = lines.map((line) => line.flatMap((p, i) => {     // the climb starts and ends between the map's points
+    const q = line[i + 1];
+    return [p, ...(q ? [50, 180].filter((y) => (p[1] - y) * (q[1] - y) < 0).map((y) => [p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]), y]) : [])];
+  }).map((p) => [...p, PLAT + climb(p[1])]));
+  const when = (line, test) => { let d = 0; for (let i = 0; i + 1 < line.length; i++) { const [a, b] = [line[i], line[i + 1]], L = Math.hypot(...b.map((v, k) => v - a[k])), u = test(a, b); if (u >= 0 && u < 1) return d + L * u; d += L; } throw new Error('never gets there'); };
+  const atY = (Y0) => (a, b) => (Y0 - a[1]) / (b[1] - a[1]), atX = (X0) => (a, b) => (b[0] < -150 ? (X0 - a[0]) / (b[0] - a[0]) : -1);
+  const stops = [when(routes[0], atY(0)), when(routes[0], atX(SHIMBASHI.x)), when(routes[1], atY(0)), when(routes[1], atX(SHIMBASHI.x))];
+  routes.forEach((r, i) => r.forEach((p) => entity({ classname: 'train_point', route: i, origin: vec(p) })));
+  entity({ classname: 'train_line', origin: vec([X, Y, Z]), pitch: CAR * 32, count: TRAINS, stops: vec(stops), starts: vec([30, 30]), dwell: '26 30 22', speed: vec([9, 0.9]) });
+}
+
 // ============ sound, light, edges ============
-for (const [x, y, z, s] of [[-9, 0, 1, 'traffic'], [9, 30, 1, 'traffic'], [9, -30, 1, 'traffic'], [0, 0, 12.5, 'hum'], [0, 33, 8, 'hum'], [0, -6, 7.5, 'escalator'], [0, -12, 12, 'escalator'], [-0.3, 19.5, 8.5, 'birds'], [-0.3, 10, 12.5, 'birds'], [16, 120, 1, 'traffic'], [-5, 200, 1, 'traffic'], [-60, 216, 1, 'traffic'], [-118, 216, 1, 'traffic'], [-184, 211.5, 9, 'hum']])
+for (const [x, y, z, s] of [[-9, 0, 1, 'traffic'], [9, 30, 1, 'traffic'], [9, -30, 1, 'traffic'], [0, 0, 12.5, 'hum'], [0, 33, 8, 'hum'], [0, -6, 7.5, 'escalator'], [0, -12, 12, 'escalator'], [-0.3, 19.5, 8.5, 'birds'], [-0.3, 10, 12.5, 'birds'], [16, 120, 1, 'traffic'], [-5, 200, 1, 'traffic'], [-60, 216, 1, 'traffic'], [-118, 216, 1, 'traffic'], [-184, 211.5, 9, 'hum'], [-190, 211.5, 18, 'hum'], [-225, 208.25, 8.5, 'escalator'], [-225, 211, 12.5, 'escalator']])
   entity({ classname: 'ambient', origin: vec([x, y, z]), sound: `sound/${s}${s === 'escalator' ? '.ogg' : '.wav'}` });
 for (const [x0, y0, x1, y1] of [[-262, -150, -260, 264], [113, -150, 115, 264], [-262, -152, 115, -150], [-262, 264, 115, 266]]) box(x0, y0, 0, x1, y1, 40, 'common/clip');
 for (const s of [-1, 1]) {                                        // no walking off along the track from the train or platform ends
@@ -920,5 +1157,5 @@ for (const s of [-1, 1]) {                                        // no walking 
 sky(R, -20, 300);
 start(0.9, 4, PLAT + 0.8, 90);
 console.log(text({ message: 'Shiodome',
-  steps: 'tile=shio/floor,shio/floor_dark,shio/hall,shio/hall_dark,shio/dots,shio/bars,shio/bars_x,shio/hall_white,shio/lit_wheel,shio/glass;metal=shio/steps,shio/steel,shio/dark;grass=shio/grass;wood=shio/timber',
-  speed: 200, radius: 8, detail: [[-34, -70, 34, 75], [12, 75, 36, 262], [-244, 194, 36, 229], [-92, 74, -26, 194]].flat().map((v) => v * 32).join(' '), sun: '-0.22 -0.95 0.82', sun_color: '0.8 0.72 0.58', sky_color: '0.36 0.41 0.48', ambient: '0.5 0.5 0.505' }));
+  steps: 'tile=shio/floor,shio/floor_dark,shio/hall,shio/hall_dark,shio/dots,shio/bars,shio/bars_x,shio/hall_white,shio/lit_wheel,shio/glass,train/clip;metal=shio/steps,shio/steel,shio/dark;grass=shio/grass;wood=shio/timber',
+  speed: 200, radius: 8, detail: [[-34, -70, 34, 75], [12, 75, 36, 262], [-244, 194, 36, 229], [-92, 74, -26, 194], [-310, -80, -290, 240]].flat().map((v) => v * 32).join(' '), sun: '-0.22 -0.95 0.82', sun_color: '0.8 0.72 0.58', sky_color: '0.36 0.41 0.48', ambient: '0.5 0.5 0.505' }));

@@ -138,13 +138,14 @@ export function createMap({ unit = 1, seed = 7, repeat = {} } = {}) {
   }
   const entity = (props, body = []) => entities.push('{\n' + Object.entries(props).map(([k, v]) => `"${k}" "${v}"`).join('\n') + '\n' + body.join('\n') + '\n}');
   const vec = (v) => v.map(f).join(' ');
-  function door(name, move, build) {           // slides by `move` when the client says "open <name>"
+  function part(props, build) {                // an entity made of whatever brushes `build` makes
     const saved = target;
     target = [];
     build();
-    entity({ classname: 'func_door', name, move: vec(move) }, target);
+    entity(props, target);
     target = saved;
   }
+  const door = (name, move, build) => part({ classname: 'func_door', name, move: vec(move) }, build);      // slides by `move` when the client says "open <name>"
   const trigger = (kind, lo, hi, props) => entity({ classname: `trigger_${kind}`, mins: vec(lo), maxs: vec(hi), ...props });
   const conveyor = (lo, hi, velocity) => trigger('conveyor', lo, hi, { velocity: vec(velocity) });
   const lift = (lo, hi, move) => trigger('lift', lo, hi, { move: vec(move) });
@@ -157,5 +158,5 @@ export function createMap({ unit = 1, seed = 7, repeat = {} } = {}) {
     box(-R, -R, bottom - t, R, R, bottom, tex);
   }
   const text = (props) => `{\n"classname" "worldspawn"\n${Object.entries(props).map(([k, v]) => `"${k}" "${v}"\n`).join('')}${world.join('\n')}\n}\n${entities.join('\n')}`;
-  return { rand, brush, prism, box, column, beam, outline, edges, ribbon, sign, decal, blob, tree, entity, vec, door, conveyor, lift, light, start, sky, text };
+  return { rand, brush, prism, box, column, beam, outline, edges, ribbon, sign, decal, blob, tree, entity, vec, part, door, conveyor, lift, light, start, sky, text };
 }

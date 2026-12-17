@@ -5,6 +5,7 @@
     ["WASD, mouse", "walk, look"],
     ["Shift", "run"],
     ["Stand in the lift", "change floors"],
+    ["Walk aboard", "ride the train; one comes every minute or two"],
     ["Esc", "pause"]
   ],
   "credit": "Streets, buildings and tracks © OpenStreetMap contributors",

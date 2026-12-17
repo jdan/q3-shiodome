@@ -12,10 +12,10 @@ LCC     := $(TOOLS)/q3lcc
 ASM     := $(TOOLS)/q3asm
 NODE    := node
 
-BG      := $(ENGINE)/game/bg_misc.c $(ENGINE)/game/bg_pmove.c $(ENGINE)/game/bg_slidemove.c shared/common/spawn.c shared/common/walk.c
+BG      := $(ENGINE)/game/bg_misc.c $(ENGINE)/game/bg_pmove.c $(ENGINE)/game/bg_slidemove.c shared/common/spawn.c shared/common/walk.c shared/common/train.c
 LIB     := $(ENGINE)/game/bg_lib.c $(ENGINE)/qcommon/q_math.c $(ENGINE)/qcommon/q_shared.c
-SERVER  := shared/server/g_main.c $(BG) $(LIB)
-CLIENT  := shared/client/cg_main.c $(BG) $(LIB)
+SERVER  := shared/server/g_main.c shared/server/g_train.c $(BG) $(LIB)
+CLIENT  := shared/client/cg_main.c shared/client/cg_train.c $(BG) $(LIB)
 UI      := shared/ui/ui_main.c $(LIB)
 # this compiler looks for -I folders relative to each source file, and ours sit one or two folders deep
 INCLUDE := $(foreach d,$(ENGINE)/qcommon $(ENGINE)/game shared/common shared/client,-I../$(d) -I../../$(d))

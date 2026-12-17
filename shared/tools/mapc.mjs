@@ -121,8 +121,13 @@ const SUN = norm(setting('sun', '-0.5 -0.42 0.72')), SUN_COLOR = setting('sun_co
 const SKY_COLOR = setting('sky_color', '0.36 0.43 0.56'), AMBIENT = setting('ambient', '0.12 0.11 0.1'), [LUXEL] = setting('luxel', '8');
 const DETAIL = setting('detail', '-99999 -99999 99999 99999');      // boxes of min x, min y, max x, max y: beyond them, light is eight times coarser
 const lamps = entities.filter((e) => e.props.classname === 'light').map(({ props: p }) => ({ o: p.origin.split(' ').map(Number), r: +p.radius, c: p.color.split(' ').map(Number) }));
-const opaque = world.filter((b) => b.mat.opaque);
-const casters = world.filter((b) => b.mat.shadow);
+// A brush entity with an "origin" is a loose part, drawn by the client wherever it likes: lit where it stands in the map,
+// but without the sun, then measured from that origin. It has no collision. "copies" makes more of it (the engine draws each
+// model once per view); its "models" key lists them all.
+const loose = entities.slice(1).filter((e) => e.brushes.length && e.props.origin);
+const solidish = [...world, ...loose.flatMap((e) => e.brushes)];
+const opaque = solidish.filter((b) => b.mat.opaque);
+const casters = solidish.filter((b) => b.mat.shadow);
 
 const planes = [], shaders = [], brushes = [], brushSides = [], verts = [], indexes = [], surfaces = [], models = [];
 const planeMap = new Map(), shaderMap = new Map();
@@ -167,11 +172,11 @@ function texCoord(side, p) {
   return [((u * c - v * s) / (kx || 1) + sx) / 128, ((u * s + v * c) / (ky || 1) + sy) / 128];
 }
 
-function addModel(list, isWorld) {
+function addModel(list, isWorld, isLoose = false) {
   const model = { firstSurface: surfaces.length, firstBrush: brushes.length };
   const [lo, hi] = bounds(list.flatMap((b) => [b.lo, b.hi]));
   for (const b of list) {
-    if (b.mat.contents) {
+    if (b.mat.contents && !isLoose) {
       const firstSide = brushSides.length, sn = shaderNum(b.tex);
       // the engine takes a brush's bounds from its first six sides
       for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
@@ -187,7 +192,7 @@ function addModel(list, isWorld) {
       const mat = material(side.tex);
       if (!mat.draw || !side.poly.length) continue;
       const center = side.poly.reduce((a, p) => mad(a, 1 / side.poly.length, p), [0, 0, 0]);
-      if (mat.opaque && isWorld) {
+      if (mat.opaque && (isWorld || isLoose)) {
         const probes = [center, ...side.poly.map((p) => mad(p, 0.01, sub(center, p)))].map((p) => mad(p, 0.5, side.normal));
         if (opaque.some((o) => o !== b && probes.every((p) => inside(o, p, 0)))) continue;
       }
@@ -196,7 +201,7 @@ function addModel(list, isWorld) {
         for (const p of poly) verts.push({ p, st: texCoord(side, p), lm: [0, 0], n: side.normal });
         for (let i = 1; i < poly.length - 1; i++) indexes.push(0, i + 1, i);
         const [slo, shi] = bounds(poly);
-        surfaces.push({ shader: shaderNum(side.tex), firstVert, numVerts: poly.length, firstIndex, numIndexes: indexes.length - firstIndex, normal: side.normal, poly, lit: mat.lit !== false, coarse: mat.coarse, lo: slo, hi: shi });
+        surfaces.push({ shader: shaderNum(side.tex), firstVert, numVerts: poly.length, firstIndex, numIndexes: indexes.length - firstIndex, normal: side.normal, poly, lit: mat.lit !== false, shade: isLoose, coarse: mat.coarse, lo: slo, hi: shi });
       }
     }
   }
@@ -206,7 +211,7 @@ function addModel(list, isWorld) {
 
 addModel(world, true);
 const nWorldSurfaces = surfaces.length;
-for (const e of entities.slice(1)) if (e.brushes.length) { e.props.model = '*' + models.length; addModel(e.brushes, false); }
+for (const e of entities.slice(1)) if (e.brushes.length) { e.props.model = '*' + models.length; addModel(e.brushes, false, loose.includes(e)); }
 
 // ---------- tree ----------
 
@@ -311,7 +316,7 @@ function bake(s) {
     ok[i] = 1;
     let sun = 0, sky = 0;
     const facing = dot(n, SUN);
-    if (facing > 0) for (let k = 0; k < SUN_RAYS; k++) {
+    if (facing > 0 && !s.shade) for (let k = 0; k < SUN_RAYS; k++) {
       // a 4x4 grid over a little more than the luxel, so shadow edges come out smooth
       const o = mad(mad(p, ((k & 3) + rand() - 2) / 4 * 1.6 * step, u), ((k >> 2) + rand() - 2) / 4 * 1.6 * step, v);
       if (local.some((b) => inside(b, o, 0.05)) || !blocked(o, norm([SUN[0] + (rand() - 0.5) * 0.02, SUN[1] + (rand() - 0.5) * 0.02, SUN[2]]))) sun += facing / SUN_RAYS;
@@ -392,6 +397,22 @@ for (const s of [...lit].sort((a, b) => b.h - a.h || b.w - a.w)) {
   s.poly.forEach((_, i) => { verts[s.firstVert + i].lm = [(X + (s.us[i] - u0) / step + 0.5) / PAGE, (Y + (s.vs[i] - v0) / step + 0.5) / PAGE]; });
 }
 
+// ---------- loose parts ----------
+
+for (const e of loose) {
+  const m = models[+e.props.model.slice(1)], o = e.props.origin.split(' ').map(Number), mine = surfaces.slice(m.firstSurface, m.firstSurface + m.numSurfaces);
+  for (const s of mine) for (let i = 0; i < s.numVerts; i++) { const v = verts[s.firstVert + i]; v.p = sub(v.p, o); }
+  m.lo = sub(m.lo, o); m.hi = sub(m.hi, o);
+  const numbers = [e.props.model.slice(1)];
+  for (let i = 1; i < +(e.props.copies ?? 1); i++) {
+    numbers.push(models.length);
+    models.push({ ...m, firstSurface: surfaces.length });
+    surfaces.push(...mine);
+  }
+  e.props.models = numbers.join(' ');
+}
+if (models.length > 256) throw new Error(`map: ${models.length} models, and the engine stops at 256`);
+
 // ---------- writing ----------
 
 const ints = (rows) => Buffer.from(Int32Array.from(rows.flat(9)).buffer);
@@ -433,4 +454,4 @@ lumps.forEach((l, i) => {
   offset += padded.length;
 });
 writeFileSync(output, Buffer.concat(chunks));
-console.log(`${output}: ${world.length} brushes, ${surfaces.length} faces, ${models.length - 1} doors, ${luxels} luxels on ${pages.length} pages, ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+console.log(`${output}: ${world.length} brushes, ${surfaces.length} faces, ${models.length - 1} moving parts, ${luxels} luxels on ${pages.length} pages, ${((Date.now() - t0) / 1000).toFixed(1)}s`);

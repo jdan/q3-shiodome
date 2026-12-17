@@ -8,6 +8,7 @@
 #include "../../engine/code/client/keycodes.h"
 #include "../../engine/code/cgame/cg_public.h"
 #include "../common/walk.h"
+#include "../common/train.h"
 
 /* ---- engine calls ---- */
 
@@ -71,6 +72,12 @@ extern cg_t cg;
 int		CG_LoadText( const char *path, char *buf, int size );	/* 0 if missing */
 void	CG_Capture( qboolean on );								/* send keys and mouse to Game_Key / Game_Mouse */
 void	CG_FillRect( float x, float y, float w, float h, const float *rgba, qhandle_t shader );
+
+/* cg_train.c; does nothing in a map without trains */
+void	CG_InitTrains( void );
+void	CG_TrainEntity( const spawn_t *e );
+void	CG_RideView( vec3_t eye, vec3_t angles );				/* from the still copy of the train to the moving one */
+void	CG_AddTrains( const vec3_t ear );
 
 /* ---- each game implements these ---- */
 

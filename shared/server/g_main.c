@@ -1,8 +1,9 @@
-/* Server module for every game here: one player walking around, doors, and lifts. */
+/* Server module for every game here: one player walking around, doors, lifts, and trains. */
 #include "../../engine/code/qcommon/q_shared.h"
 #include "../../engine/code/game/bg_public.h"
 #include "../common/walk.h"
 #include "../../engine/code/game/g_public.h"
+#include "g_train.h"
 
 #define MAX_ENTS	256
 #define DOOR_TIME	2600
@@ -15,6 +16,8 @@ typedef struct {
 	char			name[32];	/* opened by the client command "open <name>" */
 	vec3_t			move;		/* offset when open */
 	qboolean		open;
+	qboolean		gate;		/* solid only while Ride_GateOpen says no */
+	qboolean		linked;
 } gentity_t;
 
 typedef struct {
@@ -43,6 +46,7 @@ void	trap_Cvar_VariableStringBuffer( const char *name, char *buf, int size );
 void	trap_LocateGameData( gentity_t *ents, int num, int size, playerState_t *clients, int sizeClient );
 void	trap_GetUsercmd( int clientNum, usercmd_t *cmd );
 void	trap_LinkEntity( gentity_t *ent );
+void	trap_UnlinkEntity( gentity_t *ent );
 void	trap_SetBrushModel( gentity_t *ent, const char *name );
 void	trap_Trace( trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int pass, int mask );
 int		trap_PointContents( const vec3_t point, int pass );
@@ -89,6 +93,7 @@ static void SpawnEntity( const spawn_t *e ) {
 	lift_t *l;
 
 	Walk_Entity( e );
+	Train_Entity( e );
 	if ( Spawn_Is( e, "worldspawn" ) ) {
 		walkSpeed = Spawn_Float( e, "speed", 190 );
 	} else if ( Spawn_Is( e, "info_player_start" ) ) {
@@ -99,6 +104,14 @@ static void SpawnEntity( const spawn_t *e ) {
 		Spawn_Vec( e, "mins", l->mins );
 		Spawn_Vec( e, "maxs", l->maxs );
 		Spawn_Vec( e, "move", l->move );
+	} else if ( Spawn_Is( e, "func_gate" ) ) {
+		if ( numEnts == MAX_ENTS ) Com_Error( ERR_DROP, "too many entities" );
+		ent = &ents[numEnts];
+		ent->s.number = numEnts++;
+		ent->gate = qtrue;
+		Q_strncpyz( ent->name, Spawn_String( e, "name", "" ), sizeof( ent->name ) );
+		trap_SetBrushModel( ent, Spawn_String( e, "model", "" ) );
+		ent->r.ownerNum = ENTITYNUM_NONE;
 	} else if ( Spawn_Is( e, "func_door" ) ) {
 		if ( numEnts == MAX_ENTS ) Com_Error( ERR_DROP, "too many entities" );
 		ent = &ents[numEnts];
@@ -126,6 +139,8 @@ static void Init( int time ) {
 	numEnts = MAX_CLIENTS;
 	lastWhere = numLifts = liftSince = liftDone = fadeFrom = 0;
 	Walk_Init();
+	Train_Init();
+	Ride_Init();
 	while ( Spawn_Read( &e ) ) SpawnEntity( &e );
 	/* "x,y,angle" or "x,y,angle,z" starts the player somewhere else, for working on one part of a level */
 	trap_Cvar_VariableStringBuffer( "g_spawn", text, sizeof( text ) );
@@ -166,9 +181,9 @@ static void ClientBegin( int num ) {
 	trap_LinkEntity( ent );
 }
 
-static void RideLift( playerState_t *ps ) {
+static void RideLift( playerState_t *ps, int fade ) {
 	lift_t *l = NULL;
-	int i, t, fade = 0;
+	int i, t;
 
 	for ( i = 0 ; i < numLifts && !l ; i++ )
 		if ( ps->origin[0] > lifts[i].mins[0] && ps->origin[0] < lifts[i].maxs[0]
@@ -205,11 +220,12 @@ static void ClientThink( int num ) {
 	pm.trace = trap_Trace;
 	pm.pointcontents = trap_PointContents;
 	Walk_Move( &pm );
-	RideLift( pm.ps );
-	/* "g_where 1" logs the player's position twice a second, for tests */
+	RideLift( pm.ps, Ride_Think( pm.ps, levelTime ) );
+	/* "g_where 1" logs the player's position twice a second, their train, and which stops have doors open, for tests */
 	if ( levelTime-lastWhere >= 500 && trap_Cvar_VariableIntegerValue( "g_where" ) ) {
 		lastWhere = levelTime;
-		Com_Printf( "where %i %i %i\n", (int)pm.ps->origin[0], (int)pm.ps->origin[1], (int)pm.ps->origin[2] );
+		Com_Printf( "where %i %i %i train %i open %i%i%i\n", (int)pm.ps->origin[0], (int)pm.ps->origin[1], (int)pm.ps->origin[2], pm.ps->stats[STAT_TRAIN],
+			Ride_GateOpen( "stop0", pm.ps, levelTime ), Ride_GateOpen( "stop1", pm.ps, levelTime ), Ride_GateOpen( "stop2", pm.ps, levelTime ) );
 	}
 
 	VectorCopy( pm.ps->origin, ent->r.currentOrigin );
@@ -245,8 +261,13 @@ static void RunFrame( int time ) {
 	int i;
 
 	levelTime = time;
+	Ride_ClearGates( &clients[0].ps, time );
 	for ( i = MAX_CLIENTS ; i < numEnts ; i++ ) {
 		ent = &ents[i];
+		if ( ent->gate && ent->linked == Ride_GateOpen( ent->name, &clients[0].ps, time ) ) {
+			ent->linked = !ent->linked;
+			if ( ent->linked ) trap_LinkEntity( ent ); else trap_UnlinkEntity( ent );
+		}
 		if ( !ent->open ) continue;
 		BG_EvaluateTrajectory( &ent->s.pos, time, ent->r.currentOrigin );
 		trap_LinkEntity( ent );
