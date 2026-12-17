@@ -92,7 +92,12 @@ export function createMap({ unit = 1, seed = 7, repeat = {} } = {}) {
   function ribbon(line, left, right, z0, z1, tex, capTex) {
     const [a, b] = edges(line, left, right);
     for (let i = 0; i + 1 < line.length; i++) {
-      const ring = [b[i], b[i + 1], a[i + 1], a[i]];
+      let ring = [b[i], b[i + 1], a[i + 1], a[i]];
+      const bend = (k) => { const [p, q, r] = [ring[k], ring[(k + 1) % 4], ring[(k + 2) % 4]]; return (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]); };
+      if ([0, 1, 2, 3].some((k) => bend(k) <= 1e-6)) {           // a bend too tight to mitre: a plain rectangle instead
+        const [[c, d], [e, f]] = edges([line[i], line[i + 1]], right, left);
+        ring = [c, d, f, e];
+      }
       prism(ring.map((p) => [...p, z0]), ring.map((p) => [...p, z1]), tex, capTex);
     }
   }

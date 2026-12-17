@@ -13,7 +13,7 @@ tiles('floor_dark', [92, 91, 96], 4);
 tiles('hall', [172, 156, 138], 8, { dark: 0.78 });                    // concourse
 tiles('hall_dark', [138, 112, 98], 8, { dark: 0.78 });
 tiles('paving', [184, 176, 164], 4, { line: 1, dark: 0.85 });
-tiles('deck', [176, 168, 156], 6, { line: 1, dark: 0.85 });
+tiles('deck', [160, 156, 150], 6, { line: 1, dark: 0.85 });
 tiles('wall', [232, 231, 226], 1, { line: 3, dark: 0.5, vary: 0, grain: 0.02 });
 tiles('shell', [158, 152, 150], 2, { line: 2, dark: 0.55, vary: 0.05, grain: 0.05 });
 tiles('shell_yellow', [226, 204, 112], 2, { line: 2, dark: 0.6, vary: 0.04, grain: 0.05 });
@@ -28,13 +28,15 @@ const bumps = (name, dots) => texture(name, 128, (x, y) => {
 });
 bumps('dots', true);
 bumps('bars', false);
+texture('bars_x', 128, (x, y) => [222, 182, 74].map((c) => c * (Math.abs((y % 32) - 16) < 8 && x % 128 > 8 && x % 128 < 120 ? 1.06 : 0.9)));
+tiles('hall_white', [206, 206, 204], 6, { line: 1, dark: 0.75, vary: 0.04 });
 flat('column', [186, 176, 168], 0.06, 8);
 flat('concrete', [176, 174, 168], 0.18, 8);
 flat('white', [222, 224, 224], 0.05, 4);
 flat('black', [34, 35, 38], 0.1, 8);
 flat('steel', [176, 180, 184], 0.08, 4);
 flat('dark', [84, 86, 92], 0.08, 4);
-flat('bronze', [122, 104, 84], 0.08, 4);
+flat('bronze', [86, 82, 74], 0.08, 4);
 flat('pink', [214, 170, 198], 0.04, 4);
 flat('teal', [128, 190, 186], 0.04, 4);
 flat('ring', [166, 168, 170], 0.05, 4, (x, y) => (y % 32 < 8 ? 0.6 : 1));
@@ -49,6 +51,10 @@ flat('path', [168, 134, 104], 0.12, 8);
 flat('asphalt', [92, 93, 96], 0.2, 16);
 flat('line', [228, 228, 222], 0.15, 16);
 flat('grass', [104, 140, 66], 0.4, 16);
+flat('timber', [104, 82, 70], 0.14, 8, (x) => (x % 32 < 2 ? 0.5 : 0.9 + 0.12 * hash(Math.floor(x / 32), 3, 5)));
+flat('copper', [112, 74, 62], 0.35, 8);
+flat('copper_roof', [104, 108, 108], 0.35, 16);
+flat('fir', [52, 84, 56], 0.5, 16);
 flat('trunk', [120, 98, 82], 0.3, 8);
 flat('leafgreen', [116, 152, 62], 0.35, 8);
 flat('leafgold', [206, 176, 62], 0.3, 8);
@@ -73,6 +79,12 @@ facade('bands', 6, 4, (u, v, k, n) => (v < 0.42 ? [206, 206, 200] : u < 0.06 ? [
 facade('stone', 4, 4, (u, v, k) => (u > 0.28 && u < 0.72 && v > 0.2 && v < 0.8 ? [74, 78, 82].map((c) => c * k) : [206, 192, 168]));
 facade('brick', 4, 4, (u, v, k) => (u > 0.25 && u < 0.75 && v > 0.25 && v < 0.75 ? [70, 76, 84].map((c) => c * k) : [172, 112, 82]));
 
+facade('tan', 4, 4, (u, v, k, n) => (u > 0.3 && u < 0.68 && v > 0.16 && v < 0.82 ? glass([96, 142, 152], k, n) : [208, 178, 146].map((c) => c * ((v * 16) % 1 < 0.12 ? 0.82 : 1))));   // Shiodome Tower
+facade('check', 4, 4, (u, v, k, n) => (u < 0.12 || v < 0.12 ? [198, 196, 192] : glass([38, 66, 68], k, n)));                                  // Tokyo Shiodome Building
+facade('teal', 8, 4, (u, v, k, n) => (v < 0.07 ? [186, 204, 200] : u < 0.05 ? [62, 96, 96] : glass([74, 138, 136], k, n)));                     // Shiodome City Center
+facade('slate', 6, 4, (u, v, k, n) => ((v * 5) % 1 < 0.22 ? [148, 152, 158] : glass([92, 100, 112], k, n)));                                  // Nippon TV, Dentsu
+facade('panel', 6, 4, (u, v) => [214, 215, 212].map((c) => c * (u < 0.03 || v < 0.04 ? 0.72 : 1)));
+
 // glass, and the reeds on the platform doors
 const see = (name, map, blend = 'GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA') => shader(`textures/shio/${name}\n{\n\tcull none\n\t{\n\t\tmap textures/shio/${map}.tga\n\t\tblendFunc ${blend}\n\t\trgbGen identity\n\t}\n}\n`);
 tga('textures/shio/glass', 64, 64, (x, y) => [186, 208, 206, 20 + 8 * noise(x / 16, y / 16, 4, 5)]);
@@ -88,6 +100,8 @@ tga('textures/shio/glass_reed', 256, 256, (x, y) => {           // 50 cm of glas
 see('glass_reed', 'glass_reed');
 shader('textures/shio/glow_lamp\n{\n\t{\n\t\tmap $whiteimage\n\t\trgbGen const ( 1 0.98 0.92 )\n\t}\n}\n');
 shader('textures/shio/glow_sky\n{\n\t{\n\t\tmap $whiteimage\n\t\trgbGen const ( 0.93 0.97 1 )\n\t}\n}\n');
+shader('textures/shio/glow_blue\n{\n\t{\n\t\tmap $whiteimage\n\t\trgbGen const ( 0.1 0.36 0.95 )\n\t}\n}\n');
+shader('textures/shio/glow_warm\n{\n\t{\n\t\tmap $whiteimage\n\t\trgbGen const ( 0.98 0.66 0.28 )\n\t}\n}\n');
 // escalator steps, climbing towards -y
 tga('textures/shio/steps', 64, 64, (x, y) => (y < 6 || x < 3 || x > 60 ? [224, 186, 60] : [96, 98, 102].map((c) => c * (x % 8 < 2 ? 0.7 : 1) * (0.75 + 0.35 * y / 64))));
 shader('textures/shio/steps\n{\n\t{\n\t\tmap $lightmap\n\t\trgbGen identity\n\t}\n\t{\n\t\tmap textures/shio/steps.tga\n\t\tblendFunc GL_DST_COLOR GL_ZERO\n\t\ttcMod scroll 0 -1.3\n\t\trgbGen identity\n\t}\n}\n');
@@ -104,7 +118,7 @@ basics();
 loop('traffic', 8, 0.03, (n, t) => 0.5 * n * (0.7 + 0.3 * sin(1 / 8, t)) + 0.015 * sin(62.5, t));
 loop('hum', 4, 0.05, (n, t) => 0.12 * n + 0.03 * sin(100, t) + 0.015 * sin(200, t));
 recording('escalator');
-footsteps('concrete', 'tile', 'metal', 'grass');
+footsteps('concrete', 'tile', 'metal', 'grass', 'wood');
 // the bird call that marks stairs for people who can't see them
 const chirp = (t) => (t < 0 || t > 0.13 ? 0 : sin(3300 - 5200 * t, t) * Math.sin(Math.PI * t / 0.13));
 wav('birds', 6, (t) => 0.1 * (chirp(t - 0.4) + chirp(t - 0.62) + chirp(t - 3.3) + chirp(t - 3.52) + chirp(t - 3.74)));

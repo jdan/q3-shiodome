@@ -45,6 +45,21 @@ sign('s_led1', 200, 56, [512, 128], led('1', '豊洲', 'Toyosu'));
 sign('s_led2', 200, 56, [512, 128], led('2', '新橋', 'Shimbashi'));
 sign('s_clock', 64, 56, [128, 128], rect(0, 0, 64, 56, '#1c2420') + Array.from({ length: 12 }, (_, i) => `<circle cx="${32 + 21 * Math.sin(i * Math.PI / 6)}" cy="${28 - 21 * Math.cos(i * Math.PI / 6)}" r="2.4" fill="#48e06a"/>`).join('') + `<path d="M32 28V14M32 28 42 34" stroke="#48e06a" stroke-width="3.4"/>`);
 sign('s_board', 100, 110, [256, 256], rect(0, 0, 100, 110, BLUE) + mark('02', 50, 34, 24) + text('汐留', 50, 84, 24, { fill: '#fff', anchor: 'middle' }) + text('Shiodome', 50, 100, 11, { fill: '#fff', anchor: 'middle' }));
+// the walk to Shimbashi
+const towards = (n, ja, en, turn, left) => rect(0, 0, 220, 62, '#f4f6f7') + rect(0, 0, 220, 8, CYAN) + arrow(left ? 26 : 194, 36, 34, turn, BLUE)
+  + mark(n, left ? 68 : 26, 36, 18) + text(ja, left ? 94 : 52, 40, 24) + text(en, left ? 95 : 53, 55, 12);
+sign('lit_to_shimbashi_l', 220, 62, [512, 128], towards('01', '新橋駅', 'Shimbashi Station', 270, true));
+sign('lit_to_shimbashi_u', 220, 62, [512, 128], towards('01', '新橋駅', 'Shimbashi Station', 0, true));
+sign('lit_to_shiodome_u', 220, 62, [512, 128], towards('02', '汐留駅', 'Shiodome Station', 0, true));
+sign('lit_to_shiodome_r', 220, 62, [512, 128], towards('02', '汐留駅', 'Shiodome Station', 90, false));
+sign('s_shimbashi', 700, 95, [1024, 128], rect(0, 0, 700, 95, '#f4f8fa') + rect(0, 85, 700, 10, CYAN) + mark('01', 60, 44, 34) + text('ゆりかもめ', 112, 60, 42) + text('新橋駅', 350, 60, 46, { weight: 800 }) + text('Shimbashi Sta.', 506, 58, 25));
+sign('lit_soon', 360, 180, [512, 256], rect(0, 0, 360, 180, BLUE) + mark('01', 60, 62, 36) + text('新橋', 112, 66, 40, { fill: '#fff' }) + text('Shimbashi', 114, 92, 18, { fill: '#fff' })
+  + text('のりばは準備中です', 180, 134, 24, { fill: '#fff', anchor: 'middle' }) + text('Platforms not open yet', 180, 160, 18, { fill: '#fff', anchor: 'middle' }));
+const pine = (x) => `<path d="M${x} 14 l22 22 h-12 l18 18 h-24 v10 h-8 v-10 h-24 l18 -18 h-12z" fill="#1f9d74"/>`;
+sign('lit_pines', 95, 75, [128, 128], rect(0, 0, 95, 75, '#eef1ee') + rect(0, 66, 95, 9, '#1f9d74') + pine(48));
+sign('lit_bigclock', 100, 100, [512, 512], rect(0, 0, 100, 100, '#704a3e') + '<circle cx="50" cy="50" r="49" fill="#e9e3d2"/><circle cx="50" cy="50" r="26" fill="#4c5358"/><circle cx="50" cy="50" r="26" fill="none" stroke="#8a6a52" stroke-width="2"/>'
+  + Array.from({ length: 12 }, (_, i) => { const a = (i + 1) * Math.PI / 6; return text(i + 1, 50 + 37.5 * Math.sin(a), 55 - 37.5 * Math.cos(a), 14, { anchor: 'middle', weight: 800, fill: '#3c302b', font: 'Arial Rounded MT Bold' }); }).join('')
+  + '<path d="M50 50 L29 37.9" stroke="#e2a24a" stroke-width="4" stroke-linecap="round"/><path d="M50 50 L84.6 30" stroke="#e2a24a" stroke-width="2.6" stroke-linecap="round"/><circle cx="50" cy="50" r="4" fill="#e2a24a"/>');
 sign('lit_outside', 300, 110, [512, 256], rect(0, 0, 300, 110, '#f3f5f6') + rect(0, 0, 300, 32, CYAN) + text('ゆりかもめ', 12, 23, 18, { fill: '#fff' }) + mark('02', 52, 72, 30) + text('汐留駅', 96, 78, 38) + text('Shiodome Station', 98, 100, 17));
 sign('s_tickets', 370, 84, [1024, 256], rect(0, 0, 370, 84, BLUE) + rect(0, 0, 160, 36, '#1673c8') + text('ゆりかもめ', 34, 18, 13, { fill: '#fff' }) + text('YURIKAMOME', 34, 31, 9, { fill: '#fff' }) + mark('02', 248, 18, 13) + text('汐留駅', 268, 20, 15, { fill: '#fff' }) + text('Shiodome Station', 268, 31, 8, { fill: '#fff' })
   + text('チャージ・きっぷうりば', 110, 60, 18, { fill: '#fff' }) + text('Recharge and Tickets', 110, 76, 13, { fill: '#fff' }));

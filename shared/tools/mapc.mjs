@@ -63,7 +63,7 @@ function parseMap(text) {
           while (tok[i] !== '(' && tok[i] !== '}') nums.push(+tok[i++]);
           const normal = norm(cross(sub(p[2], p[0]), sub(p[1], p[0])));
           if (normal.some(Number.isNaN)) fail('degenerate plane');
-          sides.push({ normal, dist: dot(normal, p[0]), tex: 'textures/' + tex, uv: nums });
+          sides.push({ normal, dist: dot(normal, p[0]), tex: 'textures/' + tex, uv: nums, given: p });
         }
         i++;
         ent.brushes.push(buildBrush(sides));
@@ -103,7 +103,7 @@ function buildBrush(sides) {
     if (s.poly.length < 3) s.poly = [];
   }
   const pts = sides.flatMap((s) => s.poly);
-  if (pts.length < 4) throw new Error('map: a brush has no volume');
+  if (pts.length < 4) throw new Error(`map: a brush has no volume (${sides[0].tex}, a side facing ${sides[2]?.normal.map((v) => v.toFixed(2))} at ${sides[2]?.dist.toFixed(1)}, size ${bounds(sides.flatMap((s) => s.given)).map((p) => p.map(Math.round)).join(' to ')})`);
   const [lo, hi] = bounds(pts);
   return { sides, lo, hi, mat: material(sides[0].tex), tex: sides[0].tex };
 }
@@ -119,7 +119,7 @@ const world = entities[0].brushes;
 const setting = (key, fallback) => (entities[0].props[key] ?? fallback).split(' ').map(Number);
 const SUN = norm(setting('sun', '-0.5 -0.42 0.72')), SUN_COLOR = setting('sun_color', '0.92 0.82 0.64');
 const SKY_COLOR = setting('sky_color', '0.36 0.43 0.56'), AMBIENT = setting('ambient', '0.12 0.11 0.1'), [LUXEL] = setting('luxel', '8');
-const DETAIL = setting('detail', '-99999 -99999 99999 99999');      // min x, min y, max x, max y: beyond this, light is eight times coarser
+const DETAIL = setting('detail', '-99999 -99999 99999 99999');      // boxes of min x, min y, max x, max y: beyond them, light is eight times coarser
 const lamps = entities.filter((e) => e.props.classname === 'light').map(({ props: p }) => ({ o: p.origin.split(' ').map(Number), r: +p.radius, c: p.color.split(' ').map(Number) }));
 const opaque = world.filter((b) => b.mat.opaque);
 const casters = world.filter((b) => b.mat.shadow);
@@ -275,7 +275,10 @@ function blocked(o, d, far = 1e9) {
   return false;
 }
 
-const outside = (s) => s.hi[0] < DETAIL[0] || s.hi[1] < DETAIL[1] || s.lo[0] > DETAIL[2] || s.lo[1] > DETAIL[3];
+const outside = (s) => {
+  for (let i = 0; i < DETAIL.length; i += 4) if (s.hi[0] >= DETAIL[i] && s.hi[1] >= DETAIL[i + 1] && s.lo[0] <= DETAIL[i + 2] && s.lo[1] <= DETAIL[i + 3]) return false;
+  return true;
+};
 const pages = [];
 function allocate(w, h) {
   for (let i = 0; ; i++) {
