@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loading</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #16202a; }
+  canvas { width: 100%; height: 100%; display: block; outline: none; }
+  #menu { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2rem; padding: 1rem; text-align: center;
+    color: #f4ecdc; background: rgb(22 32 42 / .62); font: 16px/1.5 ui-rounded, system-ui, sans-serif; cursor: pointer; }
+  #menu[hidden] { display: none; }
+  h1 { margin: 0; font-size: 2.6rem; font-weight: 600; }
+  #status { font-size: 1.15rem; }
+  dl { display: grid; grid-template-columns: auto auto; gap: .2rem 1.2rem; margin: 0; text-align: left; }
+  dt { color: #ffd86a; } dd { margin: 0; }
+  small { opacity: .85; } small a { color: inherit; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid #f4ecdc80; border-radius: .4rem; padding: .3rem .8rem; cursor: pointer; }
+</style>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="menu">
+  <h1 id="title"></h1>
+  <div id="status" role="status">Loading</div>
+  <dl id="keys"></dl>
+  <small><span id="credit"></span> <a id="credits" href="../credits.html" target="_blank">Credits</a></small>
+  <button id="reset" hidden>Erase progress</button>
+</div>
+<script type="module">
+// game.json: { id, title, keys: [[key, what it does]], credit, args: extra engine arguments, sensitivity }
+const info = await (await fetch('game.json', { cache: 'no-cache' })).json();
+const GAME = info.id, SAVE = `${GAME}-save`, HOME = '/home/web_user';
+const $ = (id) => document.getElementById(id);
+const fail = (why) => { $('status').textContent = why; $('menu').hidden = false; };
+document.title = $('title').textContent = info.title;
+for (const [key, what] of info.keys) for (const [tag, text] of [['dt', key], ['dd', what]]) $('keys').append(Object.assign(document.createElement(tag), { textContent: text }));
+$('credit').textContent = info.credit ?? '';
+let running = false, playing = false, ready = null;
+
+async function load() {
+  const r = await fetch(`${GAME}.pk3`, { cache: 'no-cache' });
+  if (!r.ok) throw new Error(`${GAME}.pk3: ${r.status}`);
+  const total = +r.headers.get('content-length'), parts = [];
+  let got = 0;
+  for (const reader = r.body.getReader(); ;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    if (total) $('status').textContent = `Loading ${Math.min(100, Math.round(got / total * 100))}%`;
+  }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+
+// The game writes save.txt to its in-memory disk; keep a copy in localStorage.
+function findSaves(FS, dir = HOME, out = []) {
+  for (const n of FS.readdir(dir)) {
+    if (n === '.' || n === '..') continue;
+    const p = `${dir}/${n}`;
+    if (FS.isDir(FS.stat(p).mode)) findSaves(FS, p, out);
+    else if (n === 'save.txt') out.push(p);
+  }
+  return out;
+}
+
+async function start(pak) {
+  running = true;
+  const { default: engine } = await import('../ioquake3.js');
+  // full resolution up to about 2560x1440, scaled down beyond that
+  const scale = Math.min(devicePixelRatio, Math.sqrt(2560 * 1440 / (innerWidth * innerHeight)));
+  const size = (px) => Math.round(px * scale);
+  let lastLine = '';
+  const log = (s) => { if (s.trim()) lastLine = s; console.log(s);
+    if (s.startsWith('CL_InitCGame')) setTimeout(() => { playing = true; syncMenu(); }, 800); };
+  // Developer options: ?spawn=x,y,angle or x,y,angle,z starts elsewhere, ?args=... passes anything to the engine (write + as %2B)
+  const query = new URLSearchParams(location.search), spawn = query.get('spawn');
+  // the engine reads at most 32 of these, so settings that never change live in default.cfg
+  const args = `+set sv_pure 0 +set net_enabled 0 +set com_basegame ${GAME} +set com_homepath ${GAME}
+    +set r_customwidth ${size(innerWidth)} +set r_customheight ${size(innerHeight)}
+    +set sensitivity ${((info.sensitivity ?? 2.6) / scale).toFixed(3)} ${spawn ? `+set g_spawn ${spawn}` : ''} ${info.args ?? ''} ${query.get('args') ?? ''} +map ${GAME}`;
+  const module = await engine({
+    canvas: $('canvas'),
+    arguments: args.trim().split(/\s+/),
+    locateFile: (f) => `../${f}`,
+    print: log, printErr: log,
+    onExit: () => fail(`The engine stopped: ${lastLine}`),
+    onAbort: (why) => fail(`The engine stopped: ${why}`),
+    preRun: [(m) => {
+      m.FS.mkdirTree(`/${GAME}`);
+      m.FS.writeFile(`/${GAME}/${GAME}.pk3`, pak);
+      const save = localStorage.getItem(SAVE);
+      if (save) m.FS.writeFile(`/${GAME}/save.txt`, save);
+    }],
+  });
+  window.game = module;
+  document.title = info.title;
+  setInterval(() => {
+    const [path] = findSaves(module.FS);
+    if (path) localStorage.setItem(SAVE, module.FS.readFile(path, { encoding: 'utf8' }));
+  }, 1000);
+}
+
+ready = load();
+ready.then(() => { $('status').textContent = 'Click to play'; $('reset').hidden = !localStorage.getItem(SAVE); },
+  (e) => fail(`Could not load the game (${e.message})`));
+
+$('menu').addEventListener('click', async (e) => {
+  if (e.target === $('credits')) return;
+  if (e.target === $('reset')) { localStorage.removeItem(SAVE); location.reload(); return; }
+  let pak;
+  try { pak = await ready; } catch { return; }
+  $('menu').hidden = true;
+  $('canvas').focus();
+  $('canvas').requestPointerLock()?.catch?.(() => {});
+  if (!running) start(pak).catch((err) => fail(`The engine failed to start (${err.message ?? err})`));
+});
+// The engine lets go of the mouse while it loads, so losing it only means "paused" once play has begun.
+function syncMenu() {
+  if (document.pointerLockElement) { $('menu').hidden = true; return; }
+  if (!playing) return;
+  $('status').textContent = 'Click to continue';
+  $('menu').hidden = false;
+}
+document.addEventListener('pointerlockchange', syncMenu);
+$('canvas').addEventListener('contextmenu', (e) => e.preventDefault());
+</script>
+</html>
