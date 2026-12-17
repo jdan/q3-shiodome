@@ -1,0 +1,11 @@
+{
+  "id": "the-quitness",
+  "title": "The Quitness",
+  "keys": [
+    ["WASD, mouse", "walk, look"],
+    ["Click a panel", "use it"],
+    ["Click the round start", "begin a line, then click at the exit"],
+    ["Right click", "drop the line, or step back"],
+    ["Esc", "pause"]
+  ]
+}

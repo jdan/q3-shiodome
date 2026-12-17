@@ -1,0 +1,125 @@
+# Panels for the courtyard map. Each grid row is drawn exactly as it looks.
+#   S start   E exit (on a border)   * hexagon to cover   / broken edge   W B squares to separate
+
+panel garden1
+color 92 140 190
+grid 2 2
+     
+     
+S-+-E
+     
+     
+
+panel garden2
+needs garden1
+color 92 140 190
+grid 3 3
++-+-+-E
+| | | |
++-+ + +
+|   | |
++ +-+-+
+| |   |
+S-+ +-+
+
+panel garden3
+needs garden2
+color 92 140 190
+grid 4 4
++-+-+/+-E
+|   |   |
++ +-+-+ +
+| |   / |
++-+ +-+-+
+/   |   |
++-+-+ +-+
+| /   | |
+S-+-+-+ +
+
+panel dots1
+needs garden3
+color 196 150 60
+grid 3 3
++-+-+-E
+| | | |
++-+-*-+
+| | | |
++-*-+-+
+| | | |
+S-+-+-+
+
+panel dots2
+needs dots1
+color 196 150 60
+grid 3 3
++-+-*-E
+| | | |
+*-+-+-+
+| | | |
++-+-+-*
+| | | |
+S-+-*-+
+
+panel dots3
+needs dots2
+color 196 150 60
+grid 4 4
+*-+-+-+-E
+| | | | |
++-+*+-+-+
+| | | | *
++/+-*-+-+
+| | | / |
++-*-+-+-*
+| | | | |
+S-+-+*+-+
+
+panel squares1
+needs garden3
+color 90 160 120
+grid 2 2
++-+-E
+|W|B|
++-+-+
+|W|B|
+S-+-+
+
+panel squares2
+needs squares1
+color 90 160 120
+grid 3 3
++-+-+-E
+|W|W|B|
++-+-+-+
+|W|B|B|
++-+-+-+
+|W|W|B|
+S-+-+-+
+
+panel squares3
+needs squares2
+color 90 160 120
+grid 4 4
++-+-+-+-E
+|B| | |W|
++-+-+-+-+
+|W|B|W|B|
++-+-+-+-+
+| | | |W|
++-+-+-+-+
+| | |B| |
+S-+-+-+-+
+
+panel gate
+needs dots3 squares3
+color 150 110 170
+grid 4 4
++-+-+-+-E
+|B| | |B|
++-+-+*+*+
+|W|B| |W|
++-+-+-+-+
+| |B| | |
++-+-+-+*+
+|W|B| |W|
+S-+-+-+-+

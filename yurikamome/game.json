@@ -1,0 +1,12 @@
+{
+  "id": "yurikamome",
+  "title": "Yurikamome: Shiodome",
+  "keys": [
+    ["WASD, mouse", "walk, look"],
+    ["Shift", "run"],
+    ["Stand in the lift", "change floors"],
+    ["Esc", "pause"]
+  ],
+  "credit": "Streets, buildings and tracks © OpenStreetMap contributors",
+  "args": "+set cl_run 0"
+}
